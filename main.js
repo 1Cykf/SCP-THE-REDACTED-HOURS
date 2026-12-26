@@ -8,8 +8,30 @@ import {aim,begin,cancel,clearFocus} from './interaction.js'
 import {lamp,red,amber} from './materials.js'
 import {run,checkpoint,roles} from './shift.js'
 import {advanceHour,startShift} from './survival.js'
-let level,player,body,controller,n,playing=false,debug=false,modal=false
+import {createBackdrop} from './backdrop.js'
+const renderBackdrop=createBackdrop(menu)
+let level,player,body,controller,n,playing=false,debug=false,modal=false,skipMove=false
 const keys=new Set(),v=new T.Vector3(),prev=new T.Vector3(),dir=new T.Vector3()
+const SETTINGS_KEY='site08.settings',BASE_TAN=Math.tan(T.MathUtils.degToRad(34))
+function loadSettings(){
+ try{
+ const s=JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}')
+ if(Number.isInteger(s.quality)&&s.quality>=0&&s.quality<quality.options.length){quality.selectedIndex=s.quality;quality.onchange?.()}
+ if(typeof s.bob==='boolean')bob.checked=s.bob
+ if(Number.isFinite(s.fov))fov.value=T.MathUtils.clamp(s.fov,55,100)
+ if(Number.isFinite(s.sens))sens.value=T.MathUtils.clamp(s.sens,1,100)
+ }catch{}
+ fovVal.value=fov.value+'°';sensVal.value=sens.value
+}
+function saveSettings(){
+ fovVal.value=fov.value+'°';sensVal.value=sens.value
+ try{localStorage.setItem(SETTINGS_KEY,JSON.stringify({quality:quality.selectedIndex,bob:bob.checked,fov:+fov.value,sens:+sens.value}))}catch{}
+}
+function lookScale(){
+ return (Number(sens.value)/25)**1.5*.0016*(Math.tan(T.MathUtils.degToRad(Number(fov.value)/2))/BASE_TAN)
+}
+loadSettings()
+;[quality,bob,fov,sens].forEach(el=>el.addEventListener(el.type==='range'?'input':'change',saveSettings))
 function load(index,displaced=false){
  clearFocus()
  if(level){
@@ -27,7 +49,11 @@ function load(index,displaced=false){
  if(displaced)cam.rotation.y=Math.PI
  travel.setScalar(0)
 }
-function enter(){modal=false;audio(true);r.domElement.requestPointerLock()}
+function enter(){
+ modal=false;audio(true)
+ try{Promise.resolve(r.domElement.requestPointerLock({unadjustedMovement:true})).catch(()=>r.domElement.requestPointerLock())}
+ catch{r.domElement.requestPointerLock()}
+}
 function pause(){
  menu.classList.remove('terminal')
  actions.replaceChildren();button(started?'Resume':'Enter facility',()=>{
@@ -46,7 +72,7 @@ let started=false
 document.onpointerlockchange=()=>{
  clearFocus()
  playing=!!document.pointerLockElement;menu.hidden=playing;keys.clear();audio(playing)
- if(playing)started=true
+ if(playing){started=true;skipMove=true}
  if(!playing&&!modal)pause()
 }
 function interact(){
@@ -78,9 +104,15 @@ window.onkeydown=e=>{
 window.onkeyup=e=>{keys.delete(e.code);if(e.code==='KeyR')cancel()}
 window.onmousedown=e=>{if(e.button===0)interact()}
 window.onmouseup=e=>{if(e.button===0)cancel()}
-window.onmousemove=e=>{if(playing){
- cam.rotation.y-=e.movementX*sens.value*.0001
- cam.rotation.x=T.MathUtils.clamp(cam.rotation.x-e.movementY*sens.value*.0001,-1.5,1.5)}}
+window.onmousemove=e=>{
+ if(!playing||game.locked)return
+ const dx=e.movementX,dy=e.movementY
+ if(skipMove){skipMove=false;if(Math.abs(dx)>80||Math.abs(dy)>80)return}
+ if(!Number.isFinite(dx)||!Number.isFinite(dy)||Math.abs(dx)>500||Math.abs(dy)>500)return
+ const scale=lookScale()
+ cam.rotation.y-=dx*scale
+ cam.rotation.x=T.MathUtils.clamp(cam.rotation.x-dy*scale,-1.5,1.5)
+}
 let stride=0,height=.72,phase=0
 const travel=new T.Vector3()
 function step(){
@@ -124,6 +156,7 @@ function step(){
 let last=performance.now(),start=last,count=0,acc=0
 function frame(time){
  const dt=Math.min(.1,(time-last)/1000);last=time
+ renderBackdrop(time)
  if(playing){
  if(advanceHour())load(n===2?1:2,true)
  acc+=dt
