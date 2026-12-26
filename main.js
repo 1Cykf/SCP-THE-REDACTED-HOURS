@@ -1,0 +1,129 @@
+import * as T from 'three'
+import R from '@dimforge/rapier3d-compat'
+import {build,names} from './world.js'
+import {cam,scene,torch,r,draw,adapt} from './render.js'
+import {audio,sound} from './audio.js'
+import {setup,update,hot,game,intercept,pauseUI,lighting,noiseAt,reach} from './survival.js'
+import {aim,begin,cancel,clearFocus} from './interaction.js'
+import {lamp,red,amber} from './materials.js'
+let level,player,body,controller,n,playing=false,debug=false,modal=false
+const keys=new Set(),v=new T.Vector3(),prev=new T.Vector3(),dir=new T.Vector3()
+function load(index){
+ clearFocus()
+ if(level){
+ scene.remove(level.root);level.world.free();level.strips.forEach(m=>m.dispose())
+ level.root.traverse(o=>{o.geometry?.dispose();if(o.isInstancedMesh)o.dispose()})}
+ n=index;level=build(n,R);scene.add(level.root)
+ const w=level.world
+ setup(level,index,R)
+ body=w.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0,.91,index===1&&!cam.position.y?9:-34))
+ player=w.createCollider(R.ColliderDesc.capsule(.57,.32),body)
+ controller=w.createCharacterController(.015);controller.enableAutostep(.18,.2,false);controller.enableSnapToGround(.2)
+ w.step();prev.copy(body.translation());cam.position.copy(prev);cam.position.y=1.63;cam.rotation.set(0,prev.z<0?Math.PI:0,0);v.setScalar(0)
+ hud.textContent='ABCDEFG'[n]+'   /   '+names[n].toUpperCase()
+}
+function enter(){modal=false;audio(true);r.domElement.requestPointerLock()}
+function pause(){
+ menu.classList.remove('terminal')
+ actions.replaceChildren();button(cam.position.y&&started?'Resume':'Enter facility',enter)
+ try{records.textContent=JSON.parse(localStorage.getItem('site08.endings')||'[]').length+' / 6 ENDINGS RECOVERED'}catch{}
+}
+function button(label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;actions.append(b)}
+let started=false
+document.onpointerlockchange=()=>{
+ clearFocus()
+ playing=!!document.pointerLockElement;menu.hidden=playing;keys.clear();audio(playing)
+ if(playing)started=true
+ if(!playing&&!modal)pause()
+}
+function interact(){
+ if(!playing||intercept()||game.locked)return
+ begin()
+}
+function use(target){
+ if(target.action==='lift'&&game.stage>=3){hot('KeyT');return}
+ sound(target.action==='lift'?680:target.label.startsWith('Take')?214:114,.115,.03)
+ reach()
+ const result=target.action==='lift'?'lift':target.action()
+ if(typeof result!=='string')return
+ modal=true;document.exitPointerLock();actions.replaceChildren();button('Return',enter)
+ menu.classList.add('terminal')
+ displayName.textContent=result==='lift'?'Transit control':'Case file'
+ if(result==='lift')names.forEach((name,i)=>button('ABCDEFG'[i]+' / '+name,()=>{
+ enter();sound(81,1.3);r.domElement.animate([{opacity:1},{opacity:0},{opacity:1}],1000);setTimeout(()=>{load(i);sound(760,.34)},500)
+ }))
+ else {const p=document.createElement('p');p.style.whiteSpace='pre-line';p.textContent=result;actions.append(p)}
+}
+window.onkeydown=e=>{
+ if(e.repeat)return
+ if(e.code==='KeyP'){debug=!debug;stats.textContent=''}
+ if(!playing)return
+ keys.add(e.code)
+ if(hot(e.code))return
+ if(e.code==='KeyR')interact()
+}
+window.onkeyup=e=>{keys.delete(e.code);if(e.code==='KeyR')cancel()}
+window.onmousedown=e=>{if(e.button===0)interact()}
+window.onmouseup=e=>{if(e.button===0)cancel()}
+window.onmousemove=e=>{if(playing){
+ cam.rotation.y-=e.movementX*sens.value*.0001
+ cam.rotation.x=T.MathUtils.clamp(cam.rotation.x-e.movementY*sens.value*.0001,-1.5,1.5)}}
+let stride=0,height=.72,phase=0
+const travel=new T.Vector3()
+function step(){
+ const w=level.world,p=body.translation();prev.copy(p)
+ for(const d of level.doors){
+ for(const wheel of d.wheels){
+ wheel.rotation.order='YXZ';wheel.rotation.z=d.v*2.7
+ wheel.userData.signal.material=d.denied>performance.now()?red:d.v>.1?lamp:amber
+ }
+ const distance=Math.hypot(p.x-d.p.x,p.z-d.p.z)
+ if(d.auto)d.open=d.override||game.stage<3&&(distance<2.86||d===level.doors[1]&&distance<4.6)
+ if(d.blocked)d.open=false
+ const open=d.open||d.v>.8&&distance<1.3
+ const next=T.MathUtils.clamp(d.v+(open?.028:-.028),0,1)
+ if(next===d.v)continue
+ if(!d.v||d.v===1){sound(145,.65,.07,Math.sign(d.p.x)*.6);noiseAt(.34)}
+ d.v=next
+ for(const l of d.leaves){l.leaf.position.copy(l.p).addScaledVector(l.dir,next*next*(3-2*next));l.body.setTranslation(l.leaf.position)}
+ }
+ const key=k=>Number(keys.has(k)),low=key('KeyC')||n===4&&Math.abs(p.x)<.85&&Math.abs(p.z)<3.8
+ height+=((low?.19:.72)-height)*.16
+ dir.set(key('KeyD')-key('KeyA'),0,key('KeyS')-key('KeyW')).normalize().applyAxisAngle(T.Object3D.DEFAULT_UP,cam.rotation.y)
+ v.lerp(dir.multiplyScalar(low?1.5:key('ShiftLeft')?5:2.8),.19)
+ if(game.locked)v.setScalar(0)
+ controller.computeColliderMovement(player,{x:v.x/60,y:-.04,z:v.z/60})
+ const m=controller.computedMovement()
+ if(n===4){
+ const inside=Math.abs(p.z)<3.8&&Math.abs(p.x)<.85
+ if(Math.abs(p.z+m.z)<3.8&&Math.abs(p.x+m.x)<.85&&!inside&&!key('KeyC')){m.z=0;m.x=0}
+ if(Math.abs(p.z)<3.75&&Math.abs(Math.abs(p.x)-.8)<.38&&p.x*m.x*(Math.abs(p.x)-.8)<0)m.x=0
+ }
+ body.setNextKinematicTranslation({x:p.x+m.x,y:p.y+m.y,z:p.z+m.z});w.step()
+ const distance=Math.hypot(m.x,m.z)
+ travel.x+=(m.x*60-travel.x)*.23;travel.z+=(m.z*60-travel.z)*.23
+ const fraction=distance/(low?.4:.62+.21*T.MathUtils.smoothstep(distance*60,2.85,5))
+ stride+=fraction;phase=(phase+fraction*Math.PI)%(Math.PI*2)
+ if(stride>=1){stride-=1;sound(Math.abs(p.x)>2.5?93:126,.16,low?.018:.06,phase<Math.PI?.18:-.18);noiseAt(low?.015:key('ShiftLeft')?.48:.045);if(game.stage&&Math.random()<.28)setTimeout(()=>sound(119,.21,.036,-.75),780)}
+}
+let last=performance.now(),start=last,count=0,acc=0
+function frame(time){
+ const dt=Math.min(.1,(time-last)/1000);last=time
+ if(playing){
+ acc+=dt
+ while(acc>=1/60){step();acc-=1/60}
+ cam.position.copy(prev).lerp(body.translation(),acc*60);cam.position.y+=height
+ update(dt,keys,travel,T.MathUtils.clamp((.72-height)/.53,0,1),phase)
+ lighting()
+ if(game.locked)clearFocus();else aim(level,use)
+ }else {clearFocus();pauseUI()}
+ cam.fov=+fov.value;cam.updateProjectionMatrix()
+ const lights=draw(level.lights,time);count++
+ if(time-start>1200){
+ const fps=count*1000/(time-start),info=r.info
+ if(debug)stats.textContent=Math.round(fps)+' FPS   '+(1000/fps).toFixed(1)+' ms\n'+info.render.calls+' calls   '+info.render.triangles+' triangles\n'+lights+' lights   1 sector / '+names[n]+'\n'+info.memory.textures+' textures   '+info.memory.geometries+' geometries'
+ if(playing)adapt(fps);count=0;start=time}
+ requestAnimationFrame(frame)
+}
+async function init(){await R.init();load(1);pause();requestAnimationFrame(frame)}
+init().catch(e=>{actions.textContent=e.message;console.error(e)})

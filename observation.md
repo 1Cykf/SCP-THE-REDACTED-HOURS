@@ -1,0 +1,3 @@
+Generated with the built-in image tool for observation.png.
+
+Wide 16:9 photoreal cinematic psychological horror game menu background, no text or UI. Close up of a rain-streaked fogged laboratory observation window. At 76% across frame a deeply unsettling indistinct pitch black faceless silhouette with head tilted unnaturally and one long-fingered hand pressed sharply against condensation from behind, backlit by a deep crimson emergency light bleeding through smoky glass. Gritty tactile droplets and scratches, chilling stillness, analog film grain. Left half falls off to nearly black empty space for typography. No corridor, no gore, no logos.

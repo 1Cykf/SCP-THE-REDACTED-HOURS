@@ -1,0 +1,27 @@
+<!doctype html><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1"><title>SCP: The Redacted Hours</title>
+<style>
+body{margin:0;background:#071014;color:#eefaff;font:14px monospace;overflow:hidden}canvas{display:block}aside{position:absolute;inset:0;background:radial-gradient(transparent 45%,#0009);pointer-events:none}
+section{position:absolute;left:6%;top:50%;transform:translateY(-50%);padding:36px;background:#061116ed;border-left:3px solid #ffc066;line-height:2;max-width:450px}
+h1{font:900 49px Arial;margin:0 0 20px;letter-spacing:-2px}small{letter-spacing:4px;color:#ffc066}button,select{background:#17343d;color:white;border:1px solid #63848a;font:inherit;padding:8px;cursor:pointer}button:hover,button:first-child{background:#ffd08b;color:#121a20}input{vertical-align:middle;accent-color:#ffd08b}footer,pre,b{position:absolute;left:3%;bottom:5%;text-shadow:0 1px 4px black;white-space:pre-line}pre{top:2%;bottom:auto;background:#0009}b{left:50%;bottom:35%;transform:translateX(-50%)}i{position:absolute;left:50%;top:50%;background:white;width:3px;height:3px;border-radius:50%}
+</style>
+<aside><i></i></aside><footer id="hud"></footer><b id="hint"></b><pre id="stats"></pre>
+<link rel="stylesheet" href="/landing.css">
+<section id="menu">
+<header><svg viewBox="0 0 64 64" width="48" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3"><circle cx="32" cy="32" r="24"/><circle cx="32" cy="32" r="15"/><path id="arrow" d="M26 9V4H38V9M32 9V24M26 18L32 24L38 18"/><use href="#arrow" transform="rotate(120 32 32)"/><use href="#arrow" transform="rotate(240 32 32)"/></g></svg><div>SCP FOUNDATION<small>SECURE. CONTAIN. PROTECT.</small></div><span>RESTRICTED ACCESS</span></header>
+<main>
+<div class="tag">SCP <em></em> SITE 08</div>
+<h1 aria-label="SCP: The Redacted Hours">THE REDACTED<br>HOURS</h1>
+<p>First-person survival horror</p>
+<h2 id="displayName"></h2>
+<div id="actions">Initializing facility…</div>
+<nav><button onclick="options.showModal()">Settings</button><button onclick="guide.showModal()">Controls</button></nav>
+</main>
+<div class="metadata"><span id="records">SITE 08</span><span>CAM 02　 /　 OBSERVATION ROOM</span></div>
+<dialog id="guide"><form method="dialog"><button aria-label="Close">×</button></form><h2>Controls</h2>
+<dl><dt>W A S D</dt><dd>Move</dd><dt>Mouse</dt><dd>Look</dd><dt>Shift / C</dt><dd>Sprint / crouch</dd><dt>Q / E</dt><dd>Lean</dd><dt>Click / R</dt><dd>Interact or exit CCTV and hiding. Hold to fill the ring.</dd><dt>F / B</dt><dd>Light / brightness</dd><dt>I / 1–6</dt><dd>Case / select slot</dd><dt>G / X</dt><dd>Drop / change cell</dd><dt>Space</dt><dd>Blink</dd><dt>M / T</dt><dd>Objectives / bypass</dd><dt>P / Esc</dt><dd>Diagnostics / pause</dd></dl></dialog>
+<dialog id="options"><form method="dialog"><button aria-label="Close">×</button></form><h2>Settings</h2>
+Graphics <select id="quality"><option>Auto</option><option>Low</option><option>Medium</option><option>High</option><option>Ultra</option></select>
+<label><input type="checkbox" id="bob" checked> Head bob</label><br>
+Field of view <input id="fov" type="range" min="55" max="100" value="68"><br>
+Sensitivity　 <input id="sens" type="range" min="5" max="45" value="19"></dialog></section>
+<script type=module src="/main.js"></script>
