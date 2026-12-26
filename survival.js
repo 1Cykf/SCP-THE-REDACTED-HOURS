@@ -419,7 +419,7 @@ export function update(dt,keys,travel,low,gait){
  }
  const haunted=haunt(dt,speed,eye>=10,hidden,danger)
  stress=T.MathUtils.clamp(stress+dt*(danger?.19:haunted?.069:stage*.015-.043),0,1)
- if(clock%2<dt&&stress>.3){sound(87,.47,.04*stress);noiseAt(.1)}
+ if(clock%2<dt&&stress>.3){sound(87,.47,.04*stress);rustle(620,.55,Math.sin(clock)*.2,.022*stress);noiseAt(.1)}
  eye+=dt*(1+stress)
  if(eye>10.2)eye=0
  ui.style.background=eye>10?'black':hidden?'linear-gradient(#000 39%,transparent 41% 58%,#000 60%)':'radial-gradient(transparent 38%,rgba(65,0,0,'+stress*.65+'))'
@@ -427,7 +427,8 @@ export function update(dt,keys,travel,low,gait){
  if(night)battery=Math.max(0,battery-dt*1.25)
  if(!battery)night=false
  r.domElement.style.filter=night?'grayscale(1) sepia(1) hue-rotate(67deg) brightness(2.8) contrast(1.3)':''
- torch.visible=flash&&battery>0;torch.intensity=42*power*(stage>1&&clock%7<.16?.09:1)*(1-.95*T.MathUtils.smoothstep(-cam.rotation.x,.5,1.4))
+ torch.visible=flash&&battery>0;torch.intensity=26*power*(stage>1&&clock%7<.16?.09:1)*(1-.95*T.MathUtils.smoothstep(-cam.rotation.x,.5,1.4))
+ torch.target.position.set(Math.sin(phase)*.014*speed+Math.sin(clock*13)*.008*stress,Math.cos(phase*2)*.012*speed-.025*low,-1)
  phase=gait
  const turn=cam.rotation.y-facing
  facing+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-12*dt))
@@ -557,5 +558,9 @@ export function lighting(){
  if(l.room===undefined)level.strips.get(l.p.z)?.color.setHex(game.stage===3||n===3?0xff2020:0xdfffff).multiplyScalar(l.power/l.base)
  if(game.stage===3)l.color=0xff2820;else if(l.color===0xff2820)l.color=0xfff5f2
  }
- scene.environmentIntensity=night?.52:game.stage===4?.012:.17*Math.max(.24,outage(cam.position.z))
+ scene.environmentIntensity=night?.52:game.stage===4?.012:.22*Math.max(.24,outage(cam.position.z))
+ if(scene.fog){
+  scene.fog.color.setHex(night?0x111a14:game.stage===3?0x260909:n===3?0x240b0b:n===6&&cam.position.z<-36?0x38424b:n===4?0x121b1d:0x1b191c)
+  scene.fog.density=game.stage===4?.042:n===6&&cam.position.z<-36?.02:night?.018:.028
+ }
 }

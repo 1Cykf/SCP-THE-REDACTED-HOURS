@@ -2,7 +2,7 @@ import * as T from 'three'
 import R from '@dimforge/rapier3d-compat'
 import {build,names} from './world.js'
 import {cam,scene,torch,r,draw,adapt} from './render.js'
-import {audio,sound} from './audio.js'
+import {audio,sound,footstep} from './audio.js'
 import {setup,update,hot,game,intercept,pauseUI,lighting,noiseAt,reach} from './survival.js'
 import {aim,begin,cancel,clearFocus} from './interaction.js'
 import {lamp,red,amber} from './materials.js'
@@ -161,9 +161,9 @@ function step(){
  travel.x+=(m.x*60-travel.x)*.23;travel.z+=(m.z*60-travel.z)*.23
  const fraction=distance/(low?.4:.62+.21*T.MathUtils.smoothstep(distance*60,2.85,5))
  stride+=fraction;phase=(phase+fraction*Math.PI)%(Math.PI*2)
- if(stride>=1){stride-=1;sound(Math.abs(p.x)>2.5?93:126,.16,low?.018:.06,phase<Math.PI?.18:-.18);noiseAt(low?.015:key('ShiftLeft')?.48:.045);if(game.stage&&Math.random()<.28)setTimeout(()=>sound(119,.21,.036,-.75),780)}
+ if(stride>=1){stride-=1;footstep(Math.abs(p.x)>2.5,low,phase<Math.PI?.18:-.18,key('ShiftLeft'));noiseAt(low?.015:key('ShiftLeft')?.48:.045);if(game.stage&&Math.random()<.28)setTimeout(()=>sound(119,.21,.036,-.75),780)}
 }
-let last=performance.now(),start=last,count=0,acc=0
+let last=performance.now(),start=last,count=0,acc=0,fovBoost=0
 function frame(time){
  const dt=Math.min(.1,(time-last)/1000);last=time
  renderBackdrop(time)
@@ -184,7 +184,9 @@ function frame(time){
  lighting()
  if(game.locked||keys.has('KeyH'))clearFocus();else aim(level,use)
  }else {clearFocus();pauseUI()}
- cam.fov=+fov.value;cam.updateProjectionMatrix()
+ const sprinting=playing&&!game.locked&&keys.has('ShiftLeft')&&travel.length()>3.2
+ fovBoost=T.MathUtils.damp(fovBoost,sprinting?3.6:0,7,dt)
+ cam.fov=+fov.value+fovBoost;cam.updateProjectionMatrix()
  const lights=draw(level.lights,time,game.view);count++
  if(time-start>1200){
  const fps=count*1000/(time-start),info=r.info

@@ -5,8 +5,8 @@ import {scene,cam} from './render.js'
 // The figure is visible to the player and security cameras, but casts no light.
 const figure=new T.Group(),head=new T.Group()
 scene.add(figure);figure.add(head);figure.visible=false
-const shadow=new T.MeshBasicMaterial({color:0x040304})
-const ash=new T.MeshStandardMaterial({color:0x827b6e,roughness:.91,emissive:0x302926})
+const shadow=new T.MeshStandardMaterial({color:0x050406,roughness:.36,metalness:.14})
+const ash=new T.MeshStandardMaterial({color:0x6d665b,roughness:.88,emissive:0x1b1614})
 const pin=new T.MeshBasicMaterial({color:0xffe2bd})
 function oval(parent,x,y,z,w,h,d,m){
  const o=new T.Mesh(new T.SphereGeometry(1,24,18),m)
