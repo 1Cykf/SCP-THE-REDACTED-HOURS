@@ -1,7 +1,7 @@
 import * as T from 'three'
-import {steel,wall,stripe,dark,white,glass,floor,sign,lamp,amber,red} from './materials.js'
-import {sound,rustle} from './audio.js'
-import {run} from './shift.js'
+import {steel,wall,stripe,dark,white,glass,floor,sign,lamp,amber,red} from '../engine/materials.js'
+import {sound,rustle} from '../engine/audio.js'
+import {run} from '../game/shift.js'
 
 export function annex(l,R,state,add,tell,finish,noise,drive){
  const point=(x,y,z)=>new T.Vector3(50+x,y,z)

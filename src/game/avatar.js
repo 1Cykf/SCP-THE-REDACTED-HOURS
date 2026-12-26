@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {watch,run as shift} from './shift.js'
-import {canvas} from './materials.js'
-import {grip} from './interaction.js'
+import {canvas} from '../engine/materials.js'
+import {grip} from '../engine/interaction.js'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 const fabric=new T.MeshStandardMaterial({color:0x414f51}),rubber=new T.MeshStandardMaterial({color:0x222326}),pad=new T.MeshStandardMaterial({color:0x515052}),trim=new T.MeshStandardMaterial({color:0xcc892d}),lens=new T.MeshBasicMaterial({color:0xffefcc})
 const pixels=new Uint8Array(256*256*4)

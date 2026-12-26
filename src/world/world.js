@@ -1,7 +1,7 @@
 import * as T from 'three'
-import {variant,wings,wingAt} from './shift.js'
+import {variant,wings,wingAt} from '../game/shift.js'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import {steel,dark,wall,floor,rust,white,lamp,amber,red,glass,sign,stripe,armor,edgeShade} from './materials.js'
+import {steel,dark,wall,floor,rust,white,lamp,amber,red,glass,sign,stripe,armor,edgeShade} from '../engine/materials.js'
 const warm=new T.MeshBasicMaterial({color:new T.Color(4,1.15,.58)})
 const black=new T.MeshStandardMaterial({color:0x201e20,metalness:.48,roughness:.51})
 export const names=['Administration','Research','Light containment','Heavy containment','Maintenance','Command','Surface access']

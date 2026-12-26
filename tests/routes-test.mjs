@@ -8,10 +8,10 @@ try{
  await p.evaluate(async()=>{
  const R=(await import('/node_modules/.vite/deps/@dimforge_rapier3d-compat.js')).default
  await R.init()
- const {build}=await import('/world.js')
- const {cam}=await import('/render.js')
+ const {build}=await import('/src/world/world.js')
+ const {cam}=await import('/src/engine/render.js')
  const levels=Array.from({length:7},(_,i)=>build(i,R))
- const chase=await import('/survival.js?route=chase')
+ const chase=await import('/src/game/survival.js?route=chase')
  const hall=build(1,R)
  chase.setup(hall,1,R);hall.world.step()
  cam.position.set(0,1.63,8)
@@ -29,7 +29,7 @@ try{
  [[1,'Read incident log'],[5,'Archive']],
  levels.map((_,i)=>[i,'Isolate'])]
  for(const [index,steps] of scenarios.entries()){
- const api=await import('/survival.js?route='+index)
+ const api=await import('/src/game/survival.js?route='+index)
  for(const [i,label] of steps){
  const original=levels[i],level={...original,items:original.items.map(o=>({...o}))}
  api.setup(level,i,R)

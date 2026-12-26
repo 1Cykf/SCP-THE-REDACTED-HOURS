@@ -1,4 +1,4 @@
-const obsUrl=new URL('./observation.png',import.meta.url).href
+const obsUrl=new URL('../assets/observation.png',import.meta.url).href
 
 export function createBackdrop(menu){
  const canvas=document.createElement('canvas')

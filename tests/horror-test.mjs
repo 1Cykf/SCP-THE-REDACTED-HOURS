@@ -8,10 +8,10 @@ try{
  await page.selectOption('#quality','Medium',{force:true})
  await page.click('#actions button')
  await page.waitForTimeout(7800)
- await page.screenshot({path:'hall.png'})
+ await page.screenshot({path:'tests/screenshots/hall.png'})
  for(let i=0;i<2;i++){
  await page.keyboard.press('Space')
  await page.waitForTimeout(650)
  }
- await page.screenshot({path:'haunting.png'})
+ await page.screenshot({path:'tests/screenshots/haunting.png'})
 }finally{await browser.close()}

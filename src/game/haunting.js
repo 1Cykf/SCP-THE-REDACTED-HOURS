@@ -1,6 +1,6 @@
 import * as T from 'three'
-import {rustle,sound} from './audio.js'
-import {scene,cam} from './render.js'
+import {rustle,sound} from '../engine/audio.js'
+import {scene,cam} from '../engine/render.js'
 
 // The figure is visible to the player and security cameras, but casts no light.
 const figure=new T.Group(),head=new T.Group()

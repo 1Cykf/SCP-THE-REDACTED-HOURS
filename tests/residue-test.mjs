@@ -7,8 +7,8 @@ try{
  await p.evaluate(async()=>{
  const R=(await import('/node_modules/.vite/deps/@dimforge_rapier3d-compat.js')).default
  await R.init()
- const {build}=await import('/world.js'),{cam}=await import('/render.js')
- const api=await import('/survival.js'),l=build(1,R)
+ const {build}=await import('/src/world/world.js'),{cam}=await import('/src/engine/render.js')
+ const api=await import('/src/game/survival.js'),l=build(1,R)
  api.setup(l,1,R);l.world.step();cam.position.set(0,1.63,8)
  const frame=()=>api.update(.1,new Set(),cam.position.clone().setScalar(0),0,0)
  api.hot('KeyJ');api.hot('KeyN')
@@ -21,8 +21,8 @@ try{
  await p.evaluate(async()=>{
  const R=(await import('/node_modules/.vite/deps/@dimforge_rapier3d-compat.js')).default
  await R.init()
- const {build}=await import('/world.js'),{cam}=await import('/render.js')
- const api=await import('/survival.js'),l=build(1,R)
+ const {build}=await import('/src/world/world.js'),{cam}=await import('/src/engine/render.js')
+ const api=await import('/src/game/survival.js'),l=build(1,R)
  api.setup(l,1,R);l.world.step();cam.position.set(0,1.63,8)
  const use=name=>l.items.find(o=>o.label===name).action()
  use('Previous shift')

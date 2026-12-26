@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import {steel,dark,amber,lamp,sign,red,glass,white,armor} from './materials.js'
-import {sound,rustle} from './audio.js'
+import {steel,dark,amber,lamp,sign,red,glass,white,armor} from '../engine/materials.js'
+import {sound,rustle} from '../engine/audio.js'
 
 function group(parent,x,y,z){
  const g=new T.Group();parent.add(g);g.position.set(x,y,z);return g

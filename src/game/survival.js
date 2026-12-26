@@ -1,20 +1,19 @@
 import * as T from 'three'
 import {record,lost,traces,playback} from './residue.js'
-import {annex} from './sector-h.js'
+import {annex} from '../world/sector-h.js'
 let clip=[],archive=false,night=false,decoy=null
 let downId=0,partnerDown=0,rescued=0
 const aidPoint=new T.Vector3()
 import {hands,suit} from './avatar.js'
-import {mapKey,drawMap,closeMap} from './map.js'
+import {mapKey,drawMap,closeMap} from '../ui/map.js'
 import {haunt,leaveFloor,outage} from './haunting.js'
-import {chamber,station,supply,cabinet} from './equipment.js'
+import {chamber,station,supply,cabinet} from '../world/equipment.js'
 import {run,save,mission,variant,transmit,inspect,wings,wingAt} from './shift.js'
-import {net} from './link.js'
+import {net} from '../net/link.js'
 import {Reflector} from 'three/examples/jsm/objects/Reflector.js'
-import {canvas} from './materials.js'
-import {cam,scene,torch,r} from './render.js'
-import {sound,rustle} from './audio.js'
-import {sign,steel,amber,dark} from './materials.js'
+import {canvas,sign,steel,amber,dark} from '../engine/materials.js'
+import {cam,scene,torch,r} from '../engine/render.js'
+import {sound,rustle} from '../engine/audio.js'
 const arms=hands(cam),self=suit(true),enemy=suit(),peer=suit(),security=new T.PerspectiveCamera(76,1.6,.1,32)
 const peerBeaconMat=new T.MeshBasicMaterial({color:0x7ef6ce,transparent:true,opacity:0})
 const peerBeacon=new T.Mesh(new T.BoxGeometry(.12,.024,.025),peerBeaconMat)

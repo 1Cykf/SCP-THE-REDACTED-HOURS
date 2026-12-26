@@ -1,4 +1,4 @@
-import {run} from './shift.js'
+import {run} from '../game/shift.js'
 const VOICE_KEY='site08.voice'
 const panel=document.createElement('dialog')
 panel.id='squad'

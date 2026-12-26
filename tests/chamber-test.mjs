@@ -27,7 +27,7 @@ try{
  await p.mouse.up()
  await p.waitForSelector('#focus:not([hidden]) span:text("Isolate")')
  await p.mouse.down()
- await p.screenshot({path:'chamber.png'})
+ await p.screenshot({path:'tests/screenshots/chamber.png'})
  await p.waitForSelector('#focus:not([hidden]) span:text("Read")')
  await p.mouse.up()
  await p.keyboard.down('r')

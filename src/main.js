@@ -1,15 +1,13 @@
 import * as T from 'three'
 import R from '@dimforge/rapier3d-compat'
-import {build,names} from './world.js'
-import {cam,scene,torch,r,draw,adapt} from './render.js'
-import {audio,sound,footstep} from './audio.js'
-import {setup,update,hot,game,intercept,pauseUI,lighting,noiseAt,reach} from './survival.js'
-import {aim,begin,cancel,clearFocus} from './interaction.js'
-import {lamp,red,amber} from './materials.js'
-import {run,checkpoint,roles} from './shift.js'
-import {advanceHour,startShift,spectatorFloor} from './survival.js'
-import {wingAt,wings} from './shift.js'
-import {createBackdrop} from './backdrop.js'
+import {build,names} from './world/world.js'
+import {cam,scene,torch,r,draw,adapt} from './engine/render.js'
+import {audio,sound,footstep} from './engine/audio.js'
+import {setup,update,hot,game,intercept,pauseUI,lighting,noiseAt,reach,advanceHour,startShift,spectatorFloor} from './game/survival.js'
+import {aim,begin,cancel,clearFocus} from './engine/interaction.js'
+import {lamp,red,amber} from './engine/materials.js'
+import {run,checkpoint,roles,wingAt,wings} from './game/shift.js'
+import {createBackdrop} from './ui/backdrop.js'
 const renderBackdrop=createBackdrop(menu)
 let level,player,body,controller,n,playing=false,debug=false,modal=false,skipMove=false,started=false
 const keys=new Set(),v=new T.Vector3(),prev=new T.Vector3(),dir=new T.Vector3()

@@ -35,7 +35,7 @@ input{accent-color:var(--signal)}
 dl{display:grid;grid-template-columns:1fr 2fr;line-height:2.3}
 dt{color:var(--signal)}
 @media(max-width:660px){header span,.metadata span:last-child{display:none}main{width:88vw}h1{font-size:15vw}main>p{font-size:10px;letter-spacing:1px}dialog label{display:block}}
-#menu:not([hidden]){background:linear-gradient(0deg,#030102de,transparent 29%,transparent 80%,#03010285),#050303 url('./observation.png') 68% 36%/cover no-repeat}
+#menu:not([hidden]){background:linear-gradient(0deg,#030102de,transparent 29%,transparent 80%,#03010285),#050303 url('../assets/observation.png') 68% 36%/cover no-repeat}
 #menu h1{font-size:min(8.3vw,13vh,152px);line-height:.92;letter-spacing:-.045em;white-space:nowrap;margin-top:18px}
 @media(max-width:660px){#menu:not([hidden]){background-position:75% center}#menu h1{font-size:12vw}}
 #displayName{display:none}

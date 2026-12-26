@@ -1,8 +1,8 @@
 import * as T from 'three'
-import {cam} from './render.js'
-import {canvas} from './materials.js'
-import {supply} from './equipment.js'
-import {rustle,sound} from './audio.js'
+import {cam} from '../engine/render.js'
+import {canvas} from '../engine/materials.js'
+import {supply} from '../world/equipment.js'
+import {rustle,sound} from '../engine/audio.js'
 export const roles=['Researcher','Guard','Technician']
 export const wings=['Detention','Medical','Old containment','Reactor','Floodway','Rail platform','Snowfield']
 export const run={seed:Math.floor(Math.random()*99999),role:0,tokens:2,missing:false,black:0,save:null}

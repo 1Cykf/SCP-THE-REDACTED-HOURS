@@ -1,5 +1,5 @@
-import {names,layouts} from './world.js'
-import {wings,variant,wingAt} from './shift.js'
+import {names,layouts} from '../world/world.js'
+import {wings,variant,wingAt} from '../game/shift.js'
 const sheet=document.createElement('canvas')
 sheet.width=1800;sheet.height=1160
 sheet.style.cssText='position:fixed;inset:0;margin:auto;width:min(96vw,148vh,1080px);height:auto;z-index:4;box-shadow:0 0 0 100vmax #03070bdd;pointer-events:none'
