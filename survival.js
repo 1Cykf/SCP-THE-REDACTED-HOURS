@@ -1,14 +1,26 @@
 import * as T from 'three'
+import {record,lost,traces,playback} from './residue.js'
+import {annex} from './sector-h.js'
+let clip=[],archive=false,night=false,decoy=null
+let downId=0,partnerDown=0,rescued=0
+const aidPoint=new T.Vector3()
 import {hands,suit} from './avatar.js'
 import {mapKey,drawMap,closeMap} from './map.js'
 import {haunt,leaveFloor,outage} from './haunting.js'
 import {chamber,station,supply,cabinet} from './equipment.js'
-import {run,save,mission,variant,transmit,inspect,wings} from './shift.js'
+import {run,save,mission,variant,transmit,inspect,wings,wingAt} from './shift.js'
 import {net} from './link.js'
+import {Reflector} from 'three/examples/jsm/objects/Reflector.js'
+import {canvas} from './materials.js'
 import {cam,scene,torch,r} from './render.js'
-import {sound} from './audio.js'
+import {sound,rustle} from './audio.js'
 import {sign,steel,amber,dark} from './materials.js'
 const arms=hands(cam),self=suit(true),enemy=suit(),peer=suit(),security=new T.PerspectiveCamera(76,1.6,.1,32)
+const peerBeaconMat=new T.MeshBasicMaterial({color:0x7ef6ce,transparent:true,opacity:0})
+const peerBeacon=new T.Mesh(new T.BoxGeometry(.12,.024,.025),peerBeaconMat)
+peerBeacon.position.set(0,1.59,-.13);peer.add(peerBeacon)
+const peerGoal=new T.Vector3(),peerDir=new T.Vector3(),listenerFwd=new T.Vector3(),listenerUp=new T.Vector3(),upAxis=new T.Vector3(0,1,0)
+let peerYaw=0,peerTalk=0,peerMotion={phase:0,speed:0,low:0,side:0,forward:1},peerReady=false
 torch.position.set(.12,-.18,-.65)
 torch.target.position.set(0,0,-6)
 scene.add(self,enemy,peer);peer.visible=enemy.visible=false
@@ -18,8 +30,40 @@ enemy.traverse(o=>{if(o.isMesh)o.material=new T.MeshBasicMaterial({color:0x08050
 const feed=new T.WebGLRenderTarget(640,400)
 const double=suit()
 scene.add(double);double.visible=false
+const reflection=suit(),mirror=new Reflector(new T.PlaneGeometry(2.3,2.42),{textureWidth:384,textureHeight:448,multisample:0,color:0xbacac9})
+mirror.position.set(-4.1,1.49,-35.66)
+mirror.camera.layers.enable(4)
+reflection.traverse(obj=>obj.layers.set(4))
+mirror.visible=false;scene.add(mirror,reflection)
+const shade=canvas(128,128,c=>{
+ const g=c.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'#000d');g.addColorStop(1,'#0000')
+ c.fillStyle=g;c.fillRect(0,0,128,128)
+})
+const shadow=new T.Mesh(new T.PlaneGeometry(.98,1.73),new T.MeshBasicMaterial({transparent:true,map:shade,depthWrite:false}))
+shadow.rotation.order='YXZ';shadow.rotation.x=-Math.PI/2;scene.add(shadow)
+const fringe=suit();scene.add(fringe);fringe.visible=false
+fringe.traverse(o=>{if(o.isMesh)o.material=enemy.children[0].children[0].material})
+const routes=new Map()
+let nextGlance=16,glance=0,glanceYaw=0
+const lockers=[]
 let replayed=false
 const screen=new T.Mesh(new T.PlaneGeometry(1.2,.75),new T.MeshBasicMaterial({map:feed.texture,toneMapped:false}))
+const stamp=canvas(640,400,c=>c.clearRect(0,0,640,400))
+const overlay=new T.Mesh(screen.geometry,new T.MeshBasicMaterial({map:stamp,transparent:true,depthWrite:false,toneMapped:false}))
+overlay.position.z=.002;screen.add(overlay)
+let stampText='',blackStart=0,wake=0
+function timecode(seconds,replay){
+ const t=Math.floor(seconds)
+ const text=(archive?'TAPE   -01   ':driving?'RAIL   H-08   ':replay?'PLAY   03:18:':'LIVE   CAM 02   ')+String(t%60).padStart(2,'0')
+ if(text===stampText)return
+ stampText=text
+ const c=stamp.image.getContext('2d')
+ c.clearRect(0,0,640,400);c.fillStyle='#0002'
+ for(let i=0;i<400;i+=3)c.fillRect(0,i,640,1)
+ c.fillStyle='#000a';c.fillRect(15,15,188,28);c.font='bold 17px monospace';c.fillStyle='#e5eee5';c.fillText(text,24,35)
+ if(replay){c.fillStyle='#e44';c.fillRect(602,22,10,10)}
+ stamp.needsUpdate=true
+}
 screen.position.z=-.82;cam.add(screen);screen.visible=false
 const ui=document.createElement('div')
 ui.style.cssText='position:absolute;inset:0;pointer-events:none;white-space:pre-line;text-shadow:0 1px 4px black'
@@ -30,9 +74,15 @@ bag.removeAttribute('style')
 bag.id='pockets'
 bag.innerHTML=Array.from({length:6},(_,i)=>'<div><small>'+(i+1)+'</small><span></span></div>').join('')
 msg.style.font='14px Arial'
+const comms=document.createElement('div')
+comms.id='comms';comms.style.cssText='position:fixed;top:4%;left:3%;font:12px monospace;letter-spacing:1.5px;text-shadow:0 1px 4px black;pointer-events:none;white-space:pre-line'
+document.body.append(comms)
 const progress=new Set(),memory={},inventory=['Badge 1','Battery','Battery'],states=['WHITE','YELLOW','ORANGE','RED','BLACK']
 let level,n,clock=0,alert=0,stress=0,battery=100,power=1,eye=0,flash=false,notice='',until=0,phase=0,lean=0,lastPeer=-10,peerFloor,pack=false,selected=0,watch=0,looked=false,hidden='',danger=0,noise=0,ended='',barricade,vent=false
-export const game={locked:false,stage:0}
+export const game={locked:false,stage:0,weight:0}
+export function spectatorFloor(){
+ return downId?n:ended.startsWith('SIGNAL')&&net.online&&performance.now()-lastPeer<1500?peerFloor:n
+}
 export function startShift(data){
  if(data){
  Object.assign(run,{role:data.role,missing:data.missing,tokens:data.tokens,seed:data.seed})
@@ -44,24 +94,37 @@ export function startShift(data){
  else if(run.role===2){inventory.push('Battery');run.tokens++}
 }
 export function advanceHour(){
- if(ended||run.missing||clock<60||game.locked)return false
+ if(ended||run.missing||clock<60)return false
+ closeMap();pack=false;bag.hidden=true;inspect(null,0);screen.visible=false
+ blackStart=performance.now();clock=60;game.locked=true;torch.visible=false
  run.missing=true;run.black=3;alert=60;stress=.81;flash=false;noise=0
  sound(54,2);battery=Math.max(15,battery-22)
  if(inventory.includes('Battery'))inventory.splice(inventory.indexOf('Battery'),1)
  if(!inventory.includes('Tape'))inventory.push('Tape')
  return true
 }
-let physics
+let physics,driving=false
+const mimic=suit();scene.add(mimic);mimic.visible=false
+const shiftOffset=Math.random()*27
 function tell(t){notice=t;until=clock+1.65}
 function mark(k){progress.add(k)}
 net.listen(d=>{
- lastPeer=performance.now();peerFloor=d.n;peer.position.fromArray(d.p);peer.rotation.y=d.y;peer.walk(d.phase,d.speed,d.low,d.side,d.forward)
+ partnerDown=Number.isSafeInteger(d.down)&&d.down>0?d.down:0
+ if(downId&&d.aid===downId&&d.n===n&&peerGoal.distanceTo(self.position)<2.5){
+ downId=0;ended='';danger=0;enemy.visible=false;alert=0;noise=0;game.locked=false
+ ui.style.zIndex='';arms.visible(true);cam.rotation.set(0,facing,0);sound(380,.38)
+ }
+ lastPeer=performance.now();peerFloor=d.n
+ peerGoal.fromArray(d.p);peerYaw=d.y;peerTalk=d.talk??0
+ peerMotion={phase:d.phase,speed:d.speed,low:d.low,side:d.side,forward:d.forward}
+ if(!peerReady){peer.position.copy(peerGoal);peer.rotation.y=peerYaw;peerReady=true}
  for(const k of d.flags)progress.add(k)
 })
 const supplies=new Map(),drops=[],panels=[]
 let animateChamber,finishedAt=0
 function finish(text){
  if(ended)return
+ if(text.startsWith('SIGNAL')){lost(inventory);downId=Date.now()}
  ended=text;finishedAt=Math.floor(clock);game.locked=true;torch.visible=false;sound(290,2)
  closeMap();screen.visible=false;hint.textContent=''
  const key='site08.endings'
@@ -96,20 +159,33 @@ export function setup(l,index,R){
  leaveFloor(!level)
  physics=R
  level=l;n=index;hidden='';watch=0;vent=false;screen.visible=false;danger=0;enemy.visible=false
+ archive=driving=mimic.visible=false;decoy=null
+ l.items.push({p:aidPoint,label:'Revive',radius:.52,disabled:()=>!partnerDown||!peer.visible||rescued===partnerDown,
+ action:()=>{rescued=partnerDown;sound(650,.32)}})
+ clip=traces(n,l,pickup,progress)
+ if(n===1)annex(l,R,progress,add,tell,finish,noiseAt,()=>{watch=clock;driving=true;screen.visible=true})
+ if(peerFloor!==index){peerReady=false;peerTalk=0}
+ mirror.visible=fringe.visible=false;glance=0
+ prop(-4.1,1.49,-35.77,2.51,2.6,.16,steel)
+ prop(-4.1,2.85,-35.68,2.3,.11,.18,amber)
  const use=(x,y,z,label,action)=>level.items.push({p:new T.Vector3(x,y,z),label,action})
  panels.length=0
+ lockers.length=0
  animateChamber=chamber(l,n,R,progress,mark,tell,finish)
  const recorder=station(l.root,8,-55.48,'FIELD REC')
  recorder.p.set(8,1.36,-55.14)
  const unit=l.root.children.at(-1);unit.rotation.y=0
  panels.push(recorder)
  l.items.push({p:recorder.p,label:'Play recording',action:()=>{
- recorder.activate();mark('tape'+n)
- return wings[n].toUpperCase()+'   /   REC 0'+(n+1)+'\n\n'+transmit(n,true)
+ recorder.activate()
+ const award=n===mission()&&!progress.has('tape'+n)
+ if(award)run.tokens++
+ mark('tape'+n)
+ return wings[wingAt(n)].toUpperCase()+'   /   REC 0'+(n+1)+'\n\n'+transmit(n,true)+(award?'\n\nRecovered one blank tape.':'')
  }})
  const savePanel=station(l.root,3,-35.58,'CHECKPOINT')
  l.root.children.at(-1).rotation.y=0;savePanel.p.z=-35.34;panels.push(savePanel)
- l.items.push({p:savePanel.p,label:'Save  ·  '+run.tokens+' tapes',action:()=>{
+ l.items.push({p:savePanel.p,get label(){return 'Save  ·  '+run.tokens+' tapes'},action:()=>{
  savePanel.activate()
  return save({n,items:inventory,clock,battery,alert,flags:[...progress],supplies:[...supplies],drops})
  }})
@@ -124,7 +200,10 @@ export function setup(l,index,R){
  if(n===5)return progress.has('grid')?finish('EVACUATION  /  Rescue signal received'):tell('Restore grid in E')
  if(progress.has('drain'))finish('GATE B  /  Service exit');else tell('Cross the flooded service duct in E first')
  })
- panel(-1.15,11.72,'CCTV',()=>{watch=clock;screen.visible=true})
+ panel(-1.15,11.72,'CCTV',()=>{archive=false;watch=clock;screen.visible=true})
+ if(clip.length){const deck=station(l.root,5,-35.58,'LAST SHIFT')
+ l.root.children.at(-1).rotation.y=0;deck.p.z=-35.34;panels.push(deck)
+ l.items.push({p:deck.p,label:'Previous shift',action:()=>{archive=true;watch=clock;screen.visible=true;deck.activate()}})}
  if(n===5)panel(1.15,11.72,'Archive',()=>progress.has('log')?finish('ARCHIVE  /  The alarm was a recording of your own escape.'):tell('Missing B incident log'))
  const rank=[2,1,3,4,2,5,4][n]
  if(!supplies.has(n))supplies.set(n,[{item:'Badge '+rank,x:.85,z:8,y:1.05},{item:'Battery',x:-.95,z:variant(n)%2?-2:2,y:.97}])
@@ -151,7 +230,26 @@ export function setup(l,index,R){
  if(d.auto)level.items.push({p:d.p,door:d,label:'Manual override',action:override,disabled:()=>d.v>.1})
  }
  for(const s of [-1,1])for(const z of [-6,6]){
- use(s*(n===1||n===2?7.7:8.8),1.3,z,'Hide by lockers',()=>hide('locker'+s+z))
+ const id='locker'+s+z
+ const locker=new T.Group();l.root.add(locker)
+ locker.position.set(s*(n===1||n===2?7.24:8.28),0,z)
+ locker.rotation.y=-s*Math.PI/2
+ const part=(parent,x,y,z,w,h,d,m)=>{
+ const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);o.position.set(x,y,z);parent.add(o)}
+ part(locker,0,1.1,-.28,.98,2.2,.06,dark)
+ for(const side of [-1,1]){
+ part(locker,side*.47,1.1,0,.05,2.2,.6,steel)
+ part(locker,0,1.1+side*1.08,0,.94,.04,.6,steel)}
+ const hinge=new T.Group();hinge.position.set(-.46,0,.32);locker.add(hinge)
+ part(hinge,.46,1.1,0,.91,2.16,.05,steel)
+ part(hinge,.79,1.17,.062,.04,.29,.076,dark)
+ for(let i=0;i<7;i++)part(hinge,.46,1.69+i*.047,.029,.55,.022,.018,dark)
+ l.world.createCollider(R.ColliderDesc.cuboid(.31,1.1,.49).setTranslation(locker.position.x,1.1,z))
+ const item={p:new T.Vector3(locker.position.x-s*.35,1.3,z),radius:.58,label:'Open locker',action(){
+ if(item.open)hide(id)
+ else{item.open=true;item.label='Hide';sound(103,.46)}
+ }}
+ item.hinge=hinge;item.id=id;lockers.push(item);l.items.push(item)
  if(![2,3,4,6].includes(n))use(s*5.9,.55,z+3,'Hide under desk',()=>hide('desk'+s+z))
  }
  const crate=cabinet(l.root,1.02,-4.32)
@@ -171,8 +269,9 @@ export function noiseAt(amount){noise=Math.min(1,noise+amount)}
 export function reach(){arms.reach(false)}
 export function intercept(){
  if(ended)return true
- if(watch){if(run.missing)replayed=true;watch=0;screen.visible=false;looked=true;return true}
- if(hidden){hidden='';return true}
+ if(watch){if(run.missing&&!archive&&!driving)replayed=true;watch=0;archive=driving=false;screen.visible=false;looked=true;return true}
+ if(hidden){for(const item of lockers)if(item.id===hidden){item.open=false;item.label='Open locker'}
+ hidden='';sound(121,.28);return true}
  return pack
 }
 export function hot(k){
@@ -182,7 +281,27 @@ export function hot(k){
  if(k==='KeyI')pack=!pack
  if(k==='KeyV')tell(transmit(n))
  if(k==='Space'&&eye<10)eye=10.01
- if(k==='KeyF'){flash=!flash;sound(340,.08)}
+ if(k==='KeyF'){night=false;flash=!flash;sound(340,.08)}
+ if(k==='KeyN'){night=!night;flash=false;sound(740,.09)}
+ if(k==='KeyJ'&&!pack&&!hidden&&!watch&&inventory.includes('Battery')){
+ const p=cam.position.clone(),v=cam.getWorldDirection(new T.Vector3()).multiplyScalar(6)
+ v.y+=1.2
+ const cell=physics.RigidBodyDesc.dynamic().setTranslation(p.x,p.y,p.z).setLinvel(v.x,v.y,v.z)
+ const body=level.world.createRigidBody(cell)
+ level.world.createCollider(physics.ColliderDesc.cuboid(.05,.04,.076).setRestitution(.38),body)
+ body.addForce({x:0,y:-9.81*body.mass(),z:0},true)
+ body.setAngvel({x:6,y:1,z:2},true)
+ const mesh=prop(p.x,p.y,p.z,.1,.08,.152,steel)
+ inventory.splice(inventory.indexOf('Battery'),1)
+ panels.push({update(){if(!body.isValid())return
+ mesh.position.copy(body.translation());mesh.quaternion.copy(body.rotation())
+ if(mesh.position.y<.16&&body.linvel().y>-.6){
+ const {x,z}=mesh.position
+ decoy={x,z,end:clock+5};noiseAt(1);rustle(2300,.29,Math.sign(x-p.x)*.6)
+ level.world.removeRigidBody(body);mesh.visible=false
+ const drop={item:'Battery',x,z,y:.084,floor:n};drops.push(drop);pickup(drop.item,x,z,.084,drop)
+ }}})
+ }
  if(k==='KeyB')power=power===1?.42:1
  if(k.startsWith('Digit'))selected=Math.min(5,Math.max(0,+k.slice(-1)-1))
  if(k==='KeyG'&&(inventory[selected]?.startsWith('Badge')||inventory[selected]==='Tape')){sound(104,.16);return}
@@ -196,28 +315,39 @@ export function hot(k){
 let facing=0
 export function update(dt,keys,travel,low,gait){
  const speed=Math.min(1,travel.length()/5)
- ui.hidden=false
+ ui.hidden=false;comms.hidden=false
  if(run.black>0){
- run.black=Math.max(0,run.black-dt);ui.style.background='#000';msg.textContent='';game.locked=true
- if(!run.black){transmit(n);game.locked=false}
+ run.black=Math.max(0,3-(performance.now()-blackStart)/1000);ui.style.background='#000';msg.textContent=status.textContent=comms.textContent='';game.locked=true
+ if(!run.black){transmit(n);game.locked=false;wake=3.4;rustle(870,1.8,-.45,.12);eye=0}
  return
  }
  clock+=dt
+ wake=Math.max(0,wake-dt)
+ if(!run.missing&&clock>=56&&clock-dt<56){sound(1010,.13,.03);rustle(1450,1.8,.76)}
+ if(run.missing&&clock>=66&&clock-dt<66){noiseAt(.89);rustle(480,1.1,-.54)}
  if(n===4&&Math.abs(cam.position.x)<.76){
  if(Math.abs(cam.position.z)<3.7&&!vent)vent=Math.sign(cam.position.z)
  if(vent&&cam.position.z*vent< -3.72){mark('drain');vent=false;sound(240,.46)}
  }
+ if(downId&&net.online&&clock%.1<dt)net.send({n,p:self.position.toArray(),y:facing,phase:0,speed:0,low:1,side:0,forward:0,flags:[],down:downId})
  if(ended&&ended.startsWith('SIGNAL')&&net.online&&peerFloor===n&&performance.now()-lastPeer<1200){
+ peer.position.lerp(peerGoal,1-Math.exp(-14*dt))
+ const dy=peerYaw-peer.rotation.y;peer.rotation.y+=Math.atan2(Math.sin(dy),Math.cos(dy))*(1-Math.exp(-14*dt))
+ arms.visible(false);inspect(null,0)
  ui.style.background='transparent';bag.hidden=true;self.visible=false;screen.visible=false
  cam.position.copy(peer.position);cam.position.y=1.64;cam.rotation.set(0,peer.rotation.y,0)
- peer.visible=false;msg.textContent='Spectating   /   Enter to restart';return
+ cam.getWorldDirection(listenerFwd);listenerUp.copy(upAxis).applyQuaternion(cam.quaternion)
+ net.spatial(cam.position,listenerFwd,listenerUp,{x:peer.position.x,y:1.54,z:peer.position.z},true,false)
+ peer.visible=false;comms.textContent='';msg.textContent='Spectating   /   Enter to restart';return
  }
  if(ended){
+ net.spatial(cam.position,listenerFwd,upAxis,cam.position,false,false);comms.textContent=''
  ui.style.background='radial-gradient(ellipse at top,#192326,#030508 75%)';ui.style.zIndex='3'
  bag.hidden=true;status.textContent='SITE 08   /   INCIDENT REPORT'
  msg.style.cssText='position:absolute;top:37%;width:100%;text-align:center;font-size:clamp(14px,2vw,28px);line-height:2'
  msg.textContent=ended+'\n'+Math.floor(finishedAt/60)+'m '+finishedAt%60+'s   •   L'+clearance()+'   •   '+[...progress].filter(k=>k.startsWith('seal')).length+' / 7 isolated\n\n[ ENTER ]  New run';return}
  animateChamber(dt,clock)
+ for(const item of lockers)item.hinge.rotation.y=T.MathUtils.damp(item.hinge.rotation.y,item.open&&hidden!==item.id?-1.52:0,8,dt)
  for(const panel of panels)panel.update(dt)
  const before=game.stage
  alert+=dt*(1+noise*2)
@@ -225,13 +355,32 @@ export function update(dt,keys,travel,low,gait){
  if(before!==game.stage)sound(425,.75)
  const stage=game.stage
  if(stage>=3&&clock%6<dt)sound(560,.7,.04)
- if(clock%21<dt){for(const d of level.doors)if(!d.auto)d.open=false}
+ if(clock%21<dt){for(const d of level.doors)if(!d.auto)d.open=false
+ if(run.missing&&clock%42<dt)transmit(n)}
  noise=Math.max(0,noise-dt*.24)
- if(stage&&noise>.27&&!danger){danger=1;enemy.position.set(0,0,cam.position.z< -12?(cam.position.z< -24?-14:-34):cam.position.z>0?-8:8)}
+ const route=n+'-'+Math.round(cam.position.x/4)+'-'+Math.round(cam.position.z/5)
+ if(speed>.14)routes.set(route,(routes.get(route)||0)+dt)
+ const familiarity=Math.min(1,(routes.get(route)||0)/9)
+ if(stage&&cam.position.x<30&&noise>.27-.1*familiarity&&!danger){
+ danger=1
+ if(cam.position.z< -36)enemy.position.set(11.5,0,-37)
+ else enemy.position.set(0,0,cam.position.z< -12?(cam.position.z< -24?-14:-34):cam.position.z>0?-8:8)
+ }
  if(danger){
  const goal=cam.position.clone(),pos=enemy.position
+ if(decoy?.end>clock)goal.set(decoy.x,0,decoy.z)
  const room=p=>Math.abs(p.x)>1.7?Math.sign(p.x)*(p.z>0?1:2):0
- if(pos.z< -12||goal.z< -12){
+ if(pos.z< -36||goal.z< -36){
+ const gaps=[0,1,2].map(j=>({z:-40-j*5,x:(variant(n)+j)%2===0?11.5:4.5}))
+ if(goal.z> -36)goal.set(11.5,0,-34)
+ if(pos.z> -36)goal.set(11.5,0,-37)
+ else{
+ if(goal.z>pos.z)gaps.reverse()
+ for(const gap of gaps)if((gap.z-pos.z)*(gap.z-goal.z)<0){
+ goal.set(gap.x,0,Math.abs(pos.x-gap.x)>.5?pos.z:gap.z+Math.sign(goal.z-pos.z));break
+ }
+ }
+ }else if(pos.z< -12||goal.z< -12){
  const lane=pos.x<0?-11:11
  if(goal.z>=-12)goal.set(0,0,Math.abs(pos.x)<.3?-10:-14)
  if(pos.z>=-12)goal.set(0,0,-14)
@@ -245,14 +394,15 @@ export function update(dt,keys,travel,low,gait){
  else goal.set(Math.sign(goal.x)*2.8,0,doorZ)
  }
  const diff=goal.sub(pos);diff.y=0
- const safe=hidden&&memory[hidden]<2
+ const compromised=run.missing&&hidden&&Object.keys(memory).indexOf(hidden)===variant(n)%2
+ const safe=hidden&&!compromised&&memory[hidden]<(run.missing?2:3)
  enemy.visible=!safe
  if(!safe){
  enemy.rotation.y=Math.atan2(-diff.x,-diff.z)
  const rayOrigin={x:pos.x,y:1.2,z:pos.z}
  const direction=diff.normalize()
  const barrier=level.world.castRay(new physics.Ray(rayOrigin,direction),.28,true,physics.QueryFilterFlags.ONLY_FIXED)
- if(!barrier)enemy.position.addScaledVector(direction,dt*(.62+stage*.22))
+ if(!barrier)enemy.position.addScaledVector(direction,dt*(.62+stage*.22+.31*familiarity))
  else {
  for(const door of level.doors){
  if(!door.blocked&&door.leaves.some(l=>l.body.handle===barrier.collider.handle)){
@@ -273,6 +423,9 @@ export function update(dt,keys,travel,low,gait){
  if(eye>10.2)eye=0
  ui.style.background=eye>10?'black':hidden?'linear-gradient(#000 39%,transparent 41% 58%,#000 60%)':'radial-gradient(transparent 38%,rgba(65,0,0,'+stress*.65+'))'
  if(flash)battery=Math.max(0,battery-dt*power*.55)
+ if(night)battery=Math.max(0,battery-dt*1.25)
+ if(!battery)night=false
+ r.domElement.style.filter=night?'grayscale(1) sepia(1) hue-rotate(67deg) brightness(2.8) contrast(1.3)':''
  torch.visible=flash&&battery>0;torch.intensity=42*power*(stage>1&&clock%7<.16?.09:1)*(1-.95*T.MathUtils.smoothstep(-cam.rotation.x,.5,1.4))
  phase=gait
  const turn=cam.rotation.y-facing
@@ -288,11 +441,68 @@ export function update(dt,keys,travel,low,gait){
  const offset=.16+down*.16
  self.position.set(cam.position.x+Math.sin(cam.rotation.y)*offset,0,cam.position.z+Math.cos(cam.rotation.y)*offset)
  self.rotation.y=facing;self.walk(phase,speed,low,side,forward,down)
- arms.update(dt,phase,speed,stress,torch.visible,side,low,torch,clock,keys.has('KeyH'))
+ record(dt,n,self,phase,speed,low,level.doors)
+ game.weight=inventory.reduce((a,t)=>a+(t==='Battery'?.74:.08),0)
+ shadow.position.lerp(self.position,run.missing&&clock%27<2?1-Math.exp(-4*dt):1);shadow.position.y=n===4&&Math.abs(self.position.z)<10?.056:.016
+ shadow.rotation.y=facing
+ mirror.visible=cam.position.distanceTo(mirror.position)<7&&!watch
+ if(mirror.visible){
+ reflection.position.copy(self.position)
+ reflection.rotation.y=facing+(run.missing?.52*Math.sin(clock*1.4):0)
+ reflection.walk(phase,run.missing?Math.max(speed,.34):speed,low,side,forward)
+ }
+ if(clock>nextGlance&&!hidden&&!watch&&!pack){
+ nextGlance=clock+16+Math.random()*16;glance=.42;glanceYaw=cam.rotation.y
+ const a=glanceYaw+(Math.random()<.5?1:-1)*Math.atan(Math.tan(cam.fov*Math.PI/360)*cam.aspect*.83)
+ fringe.position.set(cam.position.x-1.86*Math.sin(a),0,cam.position.z-1.86*Math.cos(a))
+ fringe.rotation.y=a+Math.PI
+ }
+ glance-=dt;fringe.visible=glance>0&&Math.abs(glanceYaw-cam.rotation.y)<.13
+ const checkTime=(!run.missing&&clock>56)||wake>0
+ arms.visible(!watch&&!pack&&!hidden)
+ if(wake>0){
+ cam.rotation.z+=.12*(wake/3.4)**2
+ ui.style.background='radial-gradient(transparent 18%,rgba(0,0,0,'+wake/3.4+'))'
+ }
+ arms.update(dt,phase,speed,stress,torch.visible,side,low,torch,clock,keys.has('KeyH')||checkTime)
  inspect(pack?inventory[selected]:null,dt)
- if(clock%.1<dt)net.send({n,p:self.position.toArray(),y:facing,phase,speed,low,side,forward,flags:[...progress]})
+ const talkLevel=net.micLevel()
+ if(net.talking&&talkLevel>.14)noiseAt(dt*talkLevel*.45)
+ if(clock%.1<dt)net.send({n,p:self.position.toArray(),y:facing,phase,speed,low,side,forward,talk:net.talking?Number(talkLevel.toFixed(2)):0,flags:[...progress],aid:rescued})
+ if(peerReady){
+  peer.position.lerp(peerGoal,1-Math.exp(-14*dt))
+  const dy=peerYaw-peer.rotation.y;peer.rotation.y+=Math.atan2(Math.sin(dy),Math.cos(dy))*(1-Math.exp(-14*dt))
+  peer.walk(peerMotion.phase,peerMotion.speed,peerMotion.low,peerMotion.side,peerMotion.forward)
+ }
  peer.visible=net.online&&peerFloor===n&&performance.now()-lastPeer<1200
- net.distance(peer.visible?peer.position.distanceTo(self.position):100)
+ aidPoint.copy(peer.position);aidPoint.y=.83
+ mimic.visible=false
+ const falseTime=(clock+shiftOffset)%47
+ if(peer.visible&&run.missing&&!partnerDown&&falseTime<3&&peer.position.distanceTo(self.position)>3){
+ peer.visible=false
+ mimic.visible=true;mimic.position.copy(peer.position);mimic.rotation.y=peer.rotation.y+Math.PI
+ mimic.walk(phase,.14,0,0,0)
+ if(falseTime<dt)tell(transmit(n,false,'I am at the lift. Do not follow the other one.'))
+ }
+ const peerHead={x:peer.position.x,y:1.54,z:peer.position.z}
+ let occluded=false,peerDist=100
+ if(peer.visible){
+  peerDir.set(peerHead.x-cam.position.x,peerHead.y-cam.position.y,peerHead.z-cam.position.z)
+  peerDist=peerDir.length()
+  if(peerDist>.35){
+   const hit=level.world.castRay(new physics.Ray(cam.position,peerDir.clone().divideScalar(peerDist)),peerDist-.2,true,physics.QueryFilterFlags.ONLY_FIXED)
+   if(hit)occluded=true
+  }
+ }
+ cam.getWorldDirection(listenerFwd);listenerUp.copy(upAxis).applyQuaternion(cam.quaternion)
+ net.spatial(cam.position,listenerFwd,listenerUp,peerHead,peer.visible,occluded)
+ const voiceIn=Math.max(net.remoteLevel(),peerTalk)
+ peerBeaconMat.opacity=peer.visible?Math.min(1,voiceIn*1.8):0
+ if(net.online){
+  const micLine=net.hasMic?(net.talking?'MIC LIVE'+(talkLevel>.12?'  ●':''):(net.openMic?'MIC MUTED  [Y]':'PTT READY  [HOLD Y]')):'MIC OFF  [CO-OP]'
+  const peerLine=peer.visible&&voiceIn>.05&&peerDist<20?'VOICE  ·  '+peerDist.toFixed(1)+'m'+(occluded?'  (MUFFLED)':''):''
+  comms.textContent=peerLine?micLine+'\n'+peerLine:micLine
+ }else comms.textContent=''
  game.locked=drawMap(n,level,cam,progress,states[stage],clearance())||!!(hidden||pack||watch)
  bag.hidden=!pack
  if(pack)Array.from(bag.children).forEach((slot,i)=>{
@@ -301,34 +511,46 @@ export function update(dt,keys,travel,low,gait){
  slot.lastChild.textContent=item
  })
  msg.textContent=clock<until&&!game.locked?notice:''
- status.textContent=pack?'L'+clearance()+'    /    '+Math.ceil(battery)+'%\n'+(progress.has('tape'+mission())?'Recording recovered':'REC  /  '+wings[mission()]):''
+ status.textContent=pack?'L'+clearance()+'    /    '+Math.ceil(battery)+'%\n'+(progress.has('tape'+mission())?'Recording recovered':'REC  /  '+'ABCDEFG'[mission()]+' · '+wings[wingAt(mission())]):''
  if(watch){
  security.position.set(1.3,3.01,7);security.lookAt(self.position.x,1.13,self.position.z)
  const saved=enemy.position.clone(),visible=enemy.visible
  if(!looked&&clock-watch>1.6){enemy.visible=true;enemy.position.copy(self.position);enemy.position.x-=.67}
  self.visible=!looked;screen.visible=false
- const replay=run.missing&&!replayed
+ const replay=run.missing&&!replayed&&!archive&&!driving
+ timecode(replay||archive?clock-watch:clock,replay)
  const gate=level.doors[3],original=gate.leaves.map(l=>l.leaf.position.clone())
  if(replay){
  const t=(clock-watch)%8
- security.position.set(-1.15,2.82,-2.9);security.lookAt(2,1.24,-6)
+ if(t<4.8){security.position.set(-1.15,2.82,-2.9);security.lookAt(2,1.24,-6)}
+ else{security.position.set(6.8,2.68,-3.3);security.lookAt(3.6,1.33,-6)}
+ if(t>=2.2&&t-dt<2.2)rustle(510,.76,.6)
  self.visible=enemy.visible=false;double.visible=true
- double.position.set(.8+T.MathUtils.smoothstep(t,3,7)*3.6,0,-6+Math.max(0,2-t))
+ double.position.set(.08+T.MathUtils.smoothstep(t,1.7,3)*.92+T.MathUtils.smoothstep(t,3,7)*3.4,0,-6+Math.max(0,2-t))
  double.rotation.y=-Math.PI/2;double.walk(t*6,t<2||t>3&&t<7?.42:0,0)
  for(const l of gate.leaves)l.leaf.position.copy(l.p).addScaledVector(l.dir,T.MathUtils.smoothstep(t,2,3))
  }
+ if(driving){level.drive(dt,keys,security);self.visible=true;enemy.visible=false}
+ if(archive){
+ self.visible=enemy.visible=peer.visible=false;double.visible=true
+ playback(clip,clock-watch,double,security,level.doors)
+ }
  r.setRenderTarget(feed);r.render(scene,security);r.setRenderTarget(null)
+ if(archive){
+ double.visible=false
+ for(const d of level.doors)for(const m of d.leaves)m.leaf.position.copy(m.p).addScaledVector(m.dir,d.v*d.v*(3-2*d.v))
+ }
  if(replay){double.visible=false;gate.leaves.forEach((l,i)=>l.leaf.position.copy(original[i]))}
  screen.visible=true;self.visible=true;enemy.position.copy(saved);enemy.visible=visible
  }
 }
-export function pauseUI(){ui.hidden=true;closeMap()}
+export function pauseUI(){ui.hidden=true;comms.hidden=true;closeMap()}
 export function lighting(){
  for(const l of level.lights){
  l.base??=l.power
- l.power=l.base*(game.stage===4?0:game.stage>=2&&l.p.z>cam.position.z+1?.05:game.stage===3?.42:1)*(l.room===undefined?outage(l.p.z):1)
+ l.power=l.base*(l.p.x>30?.61:game.stage===4?0:game.stage>=2&&l.p.z>cam.position.z+1?.05:game.stage===3?.42:1)*(l.room===undefined?outage(l.p.z):1)
  if(l.room===undefined)level.strips.get(l.p.z)?.color.setHex(game.stage===3||n===3?0xff2020:0xdfffff).multiplyScalar(l.power/l.base)
  if(game.stage===3)l.color=0xff2820;else if(l.color===0xff2820)l.color=0xfff5f2
  }
- scene.environmentIntensity=game.stage===4?.012:.17*Math.max(.24,outage(cam.position.z))
+ scene.environmentIntensity=night?.52:game.stage===4?.012:.17*Math.max(.24,outage(cam.position.z))
 }

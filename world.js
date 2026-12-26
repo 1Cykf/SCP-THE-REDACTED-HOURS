@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {variant,wings} from './shift.js'
+import {variant,wings,wingAt} from './shift.js'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {steel,dark,wall,floor,rust,white,lamp,amber,red,glass,sign,stripe,armor,edgeShade} from './materials.js'
 const warm=new T.MeshBasicMaterial({color:new T.Color(4,1.15,.58)})
@@ -52,6 +52,8 @@ export function build(n,R){
  box(0,3.65,-24,32,.3,24,dark)
  box(-3,1.75,-36,26,3.5,.2,wall,true)
  box(14.5,1.75,-36,3,3.5,.2,wall,true)
+ buildWing(wingAt(n),variant(n))
+ function buildWing(n,layout){
  plate(11.5,2.94,-35.83,2.9,wings[n].toUpperCase())
  box(11.5,3,-36,3,1,.24,steel)
  box(8,-.09,-46,16,.18,20,n===6?white:floor,true)
@@ -59,7 +61,7 @@ export function build(n,R){
  for(let x of [.1,15.9])box(x,1.75,-46,.2,3.5,20,industrial?dark:wall,true)
  box(8,1.75,-55.9,16,3.5,.2,dark,true)
  for(let j=0;j<3;j++){
- const z=-40-j*5,west=(variant(n)+j)%2===0
+ const z=-40-j*5,west=(layout+j)%2===0
  const x=west?4:12
  box(x,1.35,z,7.5,2.7,.34,steel,true)
  box(x,1.4,z+.19,7.5,.16,.045,stripe)
@@ -104,6 +106,7 @@ export function build(n,R){
  sky.position.set(8,0,-46);root.add(sky)
  }
  light(8,-54,0xffd8aa,25,9)
+ }
  box(0,3.1,-12,3.2,.8,.35,steel)
  plate(0,3.04,-11.79,2.8,'NORTH ANNEX / LIFT')
  for(const s of [-1,1]){

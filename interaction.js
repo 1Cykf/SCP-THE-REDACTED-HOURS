@@ -14,8 +14,9 @@ const ring=hand.querySelector('.charge'),caption=hand.querySelector('span')
 const delta=new T.Vector3(),forward=new T.Vector3()
 let focus=null,held=null,startedAt=0
 const HOLD_MS=2000
+export const grip={amount:0,card:false}
 hand.classList.add('hold')
-export function cancel(){held=null;ring.style.strokeDashoffset=1}
+export function cancel(){held=null;grip.amount=0;ring.style.strokeDashoffset=1}
 export function clearFocus(){cancel();focus=null;hand.hidden=true}
 export function begin(){
  if(!focus||held)return
@@ -47,6 +48,8 @@ export function aim(level,activate){
  caption.textContent=label
  if(held){
  const progress=(performance.now()-startedAt)/HOLD_MS
+ grip.amount=T.MathUtils.smoothstep(progress,.1,.85)
+ grip.card=held.label.startsWith('Swipe')
  ring.style.strokeDashoffset=1-Math.min(1,progress)
  if(progress>=1){const item=held;clearFocus();activate(item)}
  }

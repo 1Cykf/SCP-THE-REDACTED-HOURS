@@ -1,4 +1,4 @@
-body:has(#menu:not([hidden])) :is(aside,footer,#hint,#stats){display:none}
+body:has(#menu:not([hidden])) :is(aside,footer,#hint,#stats,#comms){display:none}
 #menu{--signal:#ff493d;position:fixed;inset:0;transform:none;max-width:none;border:none;padding:5vh 6vw;overflow:auto;box-sizing:border-box;color:#f5f3eb;background:linear-gradient(90deg,#060709fa,#09090bd9 29%,#09090b33 72%),linear-gradient(#0009,transparent 28%,transparent 68%,#040405eb);line-height:1.4}
 #menu:not([hidden]){display:flex;flex-direction:column;justify-content:space-between;gap:32px}
 #liveFeed{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
@@ -62,7 +62,9 @@ dt{color:var(--signal)}
 #pockets .badge:before,#pockets .cell:before{content:'';transform:rotate(-12deg);box-shadow:2px 3px 8px black}
 #pockets .badge:before{width:48%;height:29%;border-radius:3px;background:linear-gradient(#e69235 24%,#d8d6c8 25% 58%,#272f35 59% 82%,#d8d6c8 83%)}
 #pockets .cell:before{width:16%;height:44%;border-radius:3px;background:linear-gradient(#aaa 4%,#d68939 5% 30%,#34393d 31% 92%,#aaa 93%);border:1px solid #aaa}
-#squad{line-height:1.55}
+#squad{line-height:1.55;width:min(450px,82vw)}
 #squad textarea{display:block;width:95%;background:#080d10;color:#ddd;margin:10px 0;padding:8px}
 #squad button{font-size:12px;padding:9px}
+#squad .row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#squad .vol{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:12px}
 #squad output{color:#ffc066}

@@ -1,5 +1,5 @@
 import {names,layouts} from './world.js'
-import {wings,variant} from './shift.js'
+import {wings,variant,wingAt} from './shift.js'
 const sheet=document.createElement('canvas')
 sheet.width=1800;sheet.height=1160
 sheet.style.cssText='position:fixed;inset:0;margin:auto;width:min(96vw,148vh,1080px);height:auto;z-index:4;box-shadow:0 0 0 100vmax #03070bdd;pointer-events:none'
@@ -42,6 +42,19 @@ export function drawMap(n,level,cam,progress,state,rank){
  label('←  →  Browse floors',33,461)
  label('M  Close map',33,487)
  label('●  Your floor',33,523,mint)
+ if(live&&cam.position.x>30){
+ label('H    /    RECORDS',466,76,yellow,16,'center')
+ box(425,91,82,448,dim);box(428,94,76,442,'#152229')
+ for(const [i,name] of ['Ward 04','Nursery','Hydroponics','Transit','Immersion'].entries()){
+ const side=i%2?1:-1,y=343-56*i
+ box(456+side*28,y-14,20,28,'#436062')
+ label(name,466+side*57,y+4,white,14,side>0?'left':'right')
+ }
+ label('Lift',466,526,white,13,'center')
+ label('24 A bus',406,390,progress.has('bus24')?mint:yellow,13,'right')
+ label('●',466+13*(cam.position.x-50),375+14*cam.position.z,mint,16,'center')
+ return true
+ }
  const annex=live&&cam.position.z< -12
  label(annex?'N  /  LIFT':'N  /  ANNEX → LIFT',467,81,yellow,14,'center')
  const X=x=>467+x*(annex?11:18),Y=z=>305+(z+(annex?24:0))*18
@@ -49,7 +62,7 @@ export function drawMap(n,level,cam,progress,state,rank){
  box(315,87,304,436,dim)
  box(317,89,300,432,'#263a40')
  for(let j=0;j<3;j++)box(317+((variant(n)+j)%2)*159,421-j*108,141,9,dim)
- label(wings[n].toUpperCase()+'  /  REC',467,120,yellow,14,'center')
+ label(wings[wingAt(n)].toUpperCase()+'  /  REC',467,120,yellow,14,'center')
  box(500,517,56,8,mint)
  label('SOUTH / ANNEX',467,550,mint,13,'center')
  }else if(annex){

@@ -15,10 +15,12 @@ export function save(data){
  const state={...data,seed:run.seed,missing:run.missing,role:run.role,tokens:run.tokens-1}
  try{localStorage.setItem(slot,JSON.stringify(state))}catch{return 'Recorder unavailable.'}
  run.tokens--;sound(360,.24)
- return 'REC   /   '+wings[data.n]+'\n\nCheckpoint written. Blank tapes remaining  '+run.tokens
+ return 'REC   /   '+wings[wingAt(data.n)]+'\n\nCheckpoint written. Blank tapes remaining  '+run.tokens
 }
 export function variant(n){return ((run.seed*31+n*19)%7+Number(run.missing)*3)%7}
 export function mission(){return (run.seed+Number(run.missing)*3)%7}
+// Keep the surface outdoors. Shift all six subterranean destinations together.
+export function wingAt(floor){return floor===6?6:(floor+run.seed%6+(run.missing?1+run.seed%5:0))%6}
 const radioLines=[
  'Return the uniforms. There were six of us when they locked the door.',
  'Do not sedate the patient. The second pulse is coming from the bed.',
@@ -28,9 +30,9 @@ const radioLines=[
  'Do not board the last train. It arrived without tracks.',
  'The perimeter lights are on. There are no tracks leading out.'
 ]
-export function transmit(n,recording=false){
+export function transmit(n,recording=false,override=''){
  rustle(3400,.5,-.45)
- const text=recording?radioLines[n]:run.missing?'This is your voice. I opened the doors. Check the south camera.':'Dispatch. Recover the tape in '+wings[mission()]+'. Take the east aisle past the lift.'
+ const text=override||(recording?radioLines[wingAt(n)]:run.missing?'This is your voice. I opened the doors. Check the south camera.':'Dispatch. Recover the tape in '+wings[wingAt(mission())]+'. Take the east aisle past the lift.')
  if('speechSynthesis' in window){
  speechSynthesis.cancel()
  const line=new SpeechSynthesisUtterance(text)
@@ -51,7 +53,7 @@ const display=canvas(512,512,c=>{
 })
 export function watch(parent){
  const g=new T.Group();parent.add(g)
- g.position.set(.046,.013,.082);g.rotation.set(0,1.32,.08)
+ g.position.set(.054,.013,.082);g.rotation.set(0,1.32,.08)
  const rim=new T.Mesh(new T.CylinderGeometry(.045,.045,.014,48),new T.MeshStandardMaterial({color:0x5a6263,metalness:.8}))
  rim.rotation.x=Math.PI/2;g.add(rim)
  const face=new T.Mesh(new T.CircleGeometry(.039,48),new T.MeshBasicMaterial({map:display}))

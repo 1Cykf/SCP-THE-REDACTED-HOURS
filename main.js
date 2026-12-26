@@ -7,10 +7,11 @@ import {setup,update,hot,game,intercept,pauseUI,lighting,noiseAt,reach} from './
 import {aim,begin,cancel,clearFocus} from './interaction.js'
 import {lamp,red,amber} from './materials.js'
 import {run,checkpoint,roles} from './shift.js'
-import {advanceHour,startShift} from './survival.js'
+import {advanceHour,startShift,spectatorFloor} from './survival.js'
+import {wingAt,wings} from './shift.js'
 import {createBackdrop} from './backdrop.js'
 const renderBackdrop=createBackdrop(menu)
-let level,player,body,controller,n,playing=false,debug=false,modal=false,skipMove=false
+let level,player,body,controller,n,playing=false,debug=false,modal=false,skipMove=false,started=false
 const keys=new Set(),v=new T.Vector3(),prev=new T.Vector3(),dir=new T.Vector3()
 const SETTINGS_KEY='site08.settings',BASE_TAN=Math.tan(T.MathUtils.degToRad(34))
 function loadSettings(){
@@ -41,7 +42,7 @@ function load(index,displaced=false){
  const w=level.world
  level.seed=run.seed
  setup(level,index,R)
- body=w.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(displaced?-1:0,.91,displaced?10:index===1&&!cam.position.y?9:-34))
+ body=w.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(displaced?-1:0,.91,displaced?10:index===1&&!started?9:-34))
  player=w.createCollider(R.ColliderDesc.capsule(.57,.32),body)
  controller=w.createCharacterController(.015);controller.enableAutostep(.18,.2,false);controller.enableSnapToGround(.2)
  w.step();prev.copy(body.translation());cam.position.copy(prev);cam.position.y=1.63;cam.rotation.set(0,prev.z<0?Math.PI:0,0);v.setScalar(0)
@@ -65,10 +66,9 @@ function pause(){
  const data=checkpoint()
  if(data)button('Continue',()=>{startShift(data);load(data.n);enter()})
  }
- try{records.textContent=JSON.parse(localStorage.getItem('site08.endings')||'[]').length+' / 6 ENDINGS RECOVERED'}catch{}
+ try{records.textContent=JSON.parse(localStorage.getItem('site08.endings')||'[]').length+' / 7 ENDINGS RECOVERED'}catch{}
 }
 function button(label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;actions.append(b)}
-let started=false
 document.onpointerlockchange=()=>{
  clearFocus()
  playing=!!document.pointerLockElement;menu.hidden=playing;keys.clear();audio(playing)
@@ -88,15 +88,21 @@ function use(target){
  modal=true;document.exitPointerLock();actions.replaceChildren();button('Return',enter)
  menu.classList.add('terminal')
  displayName.textContent=result==='lift'?'Transit control':'Case file'
- if(result==='lift')names.forEach((name,i)=>button('ABCDEFG'[i]+' / '+name,()=>{
- enter();sound(81,1.3);r.domElement.animate([{opacity:1},{opacity:0},{opacity:1}],1000);setTimeout(()=>{load(i);sound(760,.34)},500)
- }))
+ if(result==='lift'){
+ const trip=(i,h=false)=>{
+ enter();sound(81,1.3);game.transit=1.8
+ game.arrive=()=>{load(i);if(h){body.setTranslation({x:50,y:.91,z:9},true);prev.copy(body.translation());cam.rotation.set(0,0,0);hud.textContent='H   /   Records'}sound(760,.34)}
+ }
+ names.forEach((name,i)=>button('ABCDEFG'[i]+' / '+name+' · '+wings[wingAt(i)],()=>trip(i)))
+ if(run.missing)button('H / Records · sublevel',()=>trip(1,true))
+ }
  else {const p=document.createElement('p');p.style.whiteSpace='pre-line';p.textContent=result;actions.append(p)}
 }
 window.onkeydown=e=>{
  if(e.repeat)return
  if(e.code==='KeyP'){debug=!debug;stats.textContent=''}
  if(!playing)return
+ if(game.transit){if(e.code==='KeyT'){game.transit=0;game.arrive=null;sound(97,.6)}return}
  keys.add(e.code)
  if(hot(e.code))return
  if(e.code==='KeyR')interact()
@@ -128,7 +134,8 @@ function step(){
  const open=d.open||d.v>.8&&distance<1.3
  const brace=keys.has('KeyZ')&&distance<1.85
  const rate=keys.has('KeyC')?.009:.028
- const next=T.MathUtils.clamp(d.v+(brace&&distance>1.04?-.03:open?rate:-rate),0,1)
+ const peek=keys.has('KeyL')&&distance<2&&distance>1.04&&open
+ const next=T.MathUtils.clamp(d.v+(brace&&distance>1.04?-.03:peek?T.MathUtils.clamp(.28-d.v,-.018,.018):open?rate:-rate),0,1)
  if(next===d.v)continue
  if(!d.v||d.v===1){sound(145,.65,.07,Math.sign(d.p.x)*.6);noiseAt(.34)}
  d.v=next
@@ -137,7 +144,7 @@ function step(){
  const key=k=>Number(keys.has(k)),low=key('KeyC')||n===4&&Math.abs(p.x)<.85&&Math.abs(p.z)<3.8
  height+=((low?.19:.72)-height)*.16
  dir.set(key('KeyD')-key('KeyA'),0,key('KeyS')-key('KeyW')).normalize().applyAxisAngle(T.Object3D.DEFAULT_UP,cam.rotation.y)
- v.lerp(dir.multiplyScalar(low?1.5:key('ShiftLeft')?5:2.8),.19)
+ v.lerp(dir.multiplyScalar((low?1.5:key('ShiftLeft')?5:2.8)/(1+.045*game.weight)),.19/(1+.07*game.weight))
  if(game.locked)v.setScalar(0)
  controller.computeColliderMovement(player,{x:v.x/60,y:-.04,z:v.z/60})
  const m=controller.computedMovement()
@@ -145,6 +152,9 @@ function step(){
  const inside=Math.abs(p.z)<3.8&&Math.abs(p.x)<.85
  if(Math.abs(p.z+m.z)<3.8&&Math.abs(p.x+m.x)<.85&&!inside&&!key('KeyC')){m.z=0;m.x=0}
  if(Math.abs(p.z)<3.75&&Math.abs(Math.abs(p.x)-.8)<.38&&p.x*m.x*(Math.abs(p.x)-.8)<0)m.x=0
+ }
+ if(p.x>30&&p.z+m.z< -12&&!level.unsealed?.()){
+ m.z+=14;prev.z+=14;sound(67,.65)
  }
  body.setNextKinematicTranslation({x:p.x+m.x,y:p.y+m.y,z:p.z+m.z});w.step()
  const distance=Math.hypot(m.x,m.z)
@@ -157,14 +167,22 @@ let last=performance.now(),start=last,count=0,acc=0
 function frame(time){
  const dt=Math.min(.1,(time-last)/1000);last=time
  renderBackdrop(time)
+ if(playing&&game.transit){
+ clearFocus();game.transit=Math.max(0,game.transit-dt)
+ r.domElement.style.opacity=Math.max(0,1-(1.8-game.transit)*3)
+ if(!game.transit){game.arrive();game.arrive=null}
+ requestAnimationFrame(frame);return
+ }
+ r.domElement.style.opacity=1
  if(playing){
+ if(spectatorFloor()!==n)load(spectatorFloor())
  if(advanceHour())load(n===2?1:2,true)
  acc+=dt
  while(acc>=1/60){step();acc-=1/60}
  cam.position.copy(prev).lerp(body.translation(),acc*60);cam.position.y+=height
  update(dt,keys,travel,T.MathUtils.clamp((.72-height)/.53,0,1),phase)
  lighting()
- if(game.locked)clearFocus();else aim(level,use)
+ if(game.locked||keys.has('KeyH'))clearFocus();else aim(level,use)
  }else {clearFocus();pauseUI()}
  cam.fov=+fov.value;cam.updateProjectionMatrix()
  const lights=draw(level.lights,time);count++

@@ -1,5 +1,7 @@
 import * as T from 'three'
-import {watch} from './shift.js'
+import {watch,run as shift} from './shift.js'
+import {canvas} from './materials.js'
+import {grip} from './interaction.js'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 const fabric=new T.MeshStandardMaterial({color:0x414f51}),rubber=new T.MeshStandardMaterial({color:0x222326}),pad=new T.MeshStandardMaterial({color:0x515052}),trim=new T.MeshStandardMaterial({color:0xcc892d}),lens=new T.MeshBasicMaterial({color:0xffefcc})
 const pixels=new Uint8Array(256*256*4)
@@ -97,6 +99,21 @@ export function suit(firstPerson=false){
 }
 export function hands(camera){
  const rig=new T.Group(),arms=[]
+ const dirt=canvas(512,512,c=>{
+ c.fillStyle='#242528';c.fillRect(0,0,512,512)
+ for(let i=0;i<120;i++){
+ const x=Math.random()*512,y=Math.random()*512
+ const stain=c.createRadialGradient(x,y,0,x,y,6+Math.random()*54)
+ stain.addColorStop(0,i%2?'#896246bc':'#170d08ed');stain.addColorStop(1,'#44240c00')
+ c.fillStyle=stain;c.fillRect(x-60,y-60,120,120)
+ }
+ for(let i=0;i<3900;i++){
+ c.fillStyle=i%4?'#24160d55':'#b8976f7d'
+ c.fillRect(Math.random()*512,Math.random()*512,Math.random()*3,Math.random()*6)
+ }
+ })
+ const stained=new T.MeshStandardMaterial({map:dirt,bumpMap:weave,bumpScale:.003,roughness:.87})
+ const gloveParts=[]
  camera.add(rig)
  for(const s of [-1,1]){
  const arm=new T.Group(),sleeve=new T.Group(),upper=new T.Group()
@@ -125,6 +142,8 @@ export function hands(camera){
  form(arm,[[-s*.009,.008,.002,.018],[-s*.024,.029,-.018,.021],[-s*.041,.045,-.045,.016],[-s*.054,.041,-.065,.014],[-s*.059,.025,-.083,.012],[-s*.06,.018,-.087,.002]],rubber)
  }
  // Right-angle duty light: the fingers wrap around the vertical knurled grip.
+ for(const arm of arms)arm.traverse(o=>{if(o.isMesh&&(o.material===rubber||o.material===pad))gloveParts.push(o)})
+ let dirty=false
  const dial=watch(arms[0])
  const beam=new T.Group();arms[1].add(beam);beam.position.set(-.034,.081,-.079)
  for(let j=0;j<15;j++){
@@ -139,15 +158,17 @@ export function hands(camera){
  part(beam,0,.03,-.003,.025,.009,.019,trim)
  const card=part(arms[0],.035,.056,-.105,.11,.074,.005,trim)
  part(card,0,.018,.004,.108,.014,.002,rubber)
- let swipe=0,showCard=false,breath=0,raise=0,previousYaw=0,previousPitch=0,yaw=0,pitch=0,pace=0
+ let swipe=0,showCard=false,breath=0,raise=0,previousYaw=0,previousPitch=0,yaw=0,pitch=0,pace=0,extension=0
  const rest=new T.Vector3(),target=new T.Vector3(),shoulder=new T.Vector3(),elbow=new T.Vector3(),axis=new T.Vector3(),pole=new T.Vector3()
  const lateral=new T.Vector3(1,0,0),along=new T.Vector3(0,0,1)
  const restQ=new T.Quaternion(),actionQ=new T.Quaternion(),turn=new T.Euler()
  let check=0
- return {reach(cardSwipe=true){swipe=.64;showCard=cardSwipe},update(dt,phase,speed,fear,on,side,low,torch,time,checking){
+ return {visible(value){rig.visible=value},reach(cardSwipe=true){swipe=extension>.5?.32:.64;showCard=cardSwipe},update(dt,phase,speed,fear,on,side,low,torch,time,checking){
  dial(time)
+ if(shift.missing&&!dirty){for(const part of gloveParts)part.material=stained;dirty=true}
  check=T.MathUtils.damp(check,checking?1:0,13,dt)
- swipe=Math.max(0,swipe-dt);card.visible=swipe>0&&showCard;beam.visible=on||raise>.26
+ extension=T.MathUtils.damp(extension,grip.amount,14,dt)
+ swipe=Math.max(0,swipe-dt);card.visible=swipe>0&&showCard||extension>.2&&grip.card;beam.visible=on||raise>.26
  const damp=T.MathUtils.damp,limit=T.MathUtils.clamp
  breath+=dt*(1.75+speed*2.4+fear*1.5)
  raise=damp(raise,on?1:0,10,dt)
@@ -160,7 +181,7 @@ export function hands(camera){
  const view=Math.tan(camera.fov*Math.PI/360)/.675
  const look=-camera.rotation.x
  arms.forEach((a,i)=>{
- const s=i?1:-1,k=i?0:Math.sin(swipe/.64*Math.PI),hold=i*raise
+ const s=i?1:-1,k=i?0:Math.max(extension,Math.sin(swipe/.64*Math.PI)),hold=i*raise
  const swing=s*Math.cos(phase-.38)*pace*(1-.72*hold),bob=Math.sin(2*phase-.6)*pace
  const read=i?0:check
  const lift=Math.max(hold,k,read),down=T.MathUtils.smoothstep(look,.55,1.45)
@@ -196,7 +217,8 @@ export function hands(camera){
  upper.position.copy(shoulder)
  upper.quaternion.setFromUnitVectors(along,axis.subVectors(elbow,shoulder).normalize())
  a.userData.digits.forEach((digit,j)=>{
- const relaxed=(1-hold)*(1-.79*run)*(1-(showCard?.7:0)*k)
+ const grasp=showCard?.7:Math.max(0,Math.sin((.42-swipe)*Math.PI*2.25))
+ const relaxed=(1-hold)*(1-.79*run)*(1-grasp*k)
  digit.userData.mesh.morphTargetInfluences[0]=relaxed
  digit.rotation.y=s*relaxed*(.03+.075*j+.032*Math.sin(breath+j*.37)-k*.12)
  digit.rotation.x=relaxed*(1.5-j)*.038
