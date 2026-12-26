@@ -347,6 +347,7 @@ export function update(dt,keys,travel,low,gait){
  msg.style.cssText='position:absolute;top:37%;width:100%;text-align:center;font-size:clamp(14px,2vw,28px);line-height:2'
  msg.textContent=ended+'\n'+Math.floor(finishedAt/60)+'m '+finishedAt%60+'s   •   L'+clearance()+'   •   '+[...progress].filter(k=>k.startsWith('seal')).length+' / 7 isolated\n\n[ ENTER ]  New run';return}
  animateChamber(dt,clock)
+ level.scan?.(dt,cam,low)
  for(const item of lockers)item.hinge.rotation.y=T.MathUtils.damp(item.hinge.rotation.y,item.open&&hidden!==item.id?-1.52:0,8,dt)
  for(const panel of panels)panel.update(dt)
  const before=game.stage
@@ -519,6 +520,7 @@ export function update(dt,keys,travel,low,gait){
  self.visible=!looked;screen.visible=false
  const replay=run.missing&&!replayed&&!archive&&!driving
  timecode(replay||archive?clock-watch:clock,replay)
+ game.view=security
  const gate=level.doors[3],original=gate.leaves.map(l=>l.leaf.position.clone())
  if(replay){
  const t=(clock-watch)%8
@@ -535,14 +537,17 @@ export function update(dt,keys,travel,low,gait){
  self.visible=enemy.visible=peer.visible=false;double.visible=true
  playback(clip,clock-watch,double,security,level.doors)
  }
+ // A dropped CCTV frame leaves movement and controls running.
+ if(!run.missing||clock%19>.42){
  r.setRenderTarget(feed);r.render(scene,security);r.setRenderTarget(null)
+ }
  if(archive){
  double.visible=false
  for(const d of level.doors)for(const m of d.leaves)m.leaf.position.copy(m.p).addScaledVector(m.dir,d.v*d.v*(3-2*d.v))
  }
  if(replay){double.visible=false;gate.leaves.forEach((l,i)=>l.leaf.position.copy(original[i]))}
  screen.visible=true;self.visible=true;enemy.position.copy(saved);enemy.visible=visible
- }
+ }else game.view=cam
 }
 export function pauseUI(){ui.hidden=true;comms.hidden=true;closeMap()}
 export function lighting(){

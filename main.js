@@ -185,7 +185,7 @@ function frame(time){
  if(game.locked||keys.has('KeyH'))clearFocus();else aim(level,use)
  }else {clearFocus();pauseUI()}
  cam.fov=+fov.value;cam.updateProjectionMatrix()
- const lights=draw(level.lights,time);count++
+ const lights=draw(level.lights,time,game.view);count++
  if(time-start>1200){
  const fps=count*1000/(time-start),info=r.info
  if(debug)stats.textContent=Math.round(fps)+' FPS   '+(1000/fps).toFixed(1)+' ms\n'+info.render.calls+' calls   '+info.render.triangles+' triangles\n'+lights+' lights   1 sector / '+names[n]+'\n'+info.memory.textures+' textures   '+info.memory.geometries+' geometries'

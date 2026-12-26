@@ -46,8 +46,8 @@ export function adapt(fps){
  scale=T.MathUtils.clamp(scale+(fps<42?-.1:fps>57?.05:0),.5,1)
  if(scale!==old){q=scale<.6?0:scale<.8?1:2;resize()}
 }
-export function draw(lights,time){
- lights.sort((a,b)=>a.p.distanceToSquared(cam.position)-b.p.distanceToSquared(cam.position))
+export function draw(lights,time,view=cam){
+ lights.sort((a,b)=>a.p.distanceToSquared(view.position)-b.p.distanceToSquared(view.position))
  pool.forEach((l,i)=>{const a=lights[i];l.position.copy(a.p);l.color.setHex(a.color);l.intensity=i>=5+q||a.off?0:a.power*(a.p.z===-3&&Math.sin(time*.009)>.96?.54:1)})
  r.info.reset();if(q>=2)fx.render();else r.render(scene,cam)
  return pool.filter(l=>l.intensity).length+Number(torch.visible)
