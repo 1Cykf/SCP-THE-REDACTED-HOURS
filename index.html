@@ -1,11 +1,81 @@
-<!doctype html><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1"><title>SCP: The Redacted Hours</title>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SCP: The Redacted Hours — First-Person Survival Horror Game</title>
+<meta name="description" content="SCP: The Redacted Hours is a browser-based first-person 3D survival horror and co-op game set across seven sectors at Site 08. Created by Sohan Roat and Cykf (Saksham Panwar).">
+<meta name="keywords" content="SCP: The Redacted Hours, SCP game, survival horror, first-person horror, browser 3D game, Three.js, Rapier, WebRTC co-op, Site 08, Sohan Roat, Cykf, Saksham Panwar">
+<meta name="author" content="Sohan Roat, Cykf (Saksham Panwar)">
+<meta name="creator" content="Sohan Roat, Cykf (Saksham Panwar)">
+<meta name="publisher" content="Sohan Roat &amp; Cykf (Saksham Panwar)">
+<meta name="robots" content="index, follow">
+<meta name="application-name" content="SCP: The Redacted Hours">
+<meta name="theme-color" content="#071014">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="SCP: The Redacted Hours">
+<meta property="og:title" content="SCP: The Redacted Hours — First-Person Survival Horror Game">
+<meta property="og:description" content="Explore seven containment sectors, recover field recordings, and survive Site 08 solo or in co-op. Created by Sohan Roat and Cykf (Saksham Panwar).">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://raw.githubusercontent.com/1Cykf/SCP-THE-REDACTED-HOURS/main/observation.png">
+<meta property="og:image:alt" content="Observation room window at Site 08 from SCP: The Redacted Hours">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="SCP: The Redacted Hours — First-Person Survival Horror Game">
+<meta name="twitter:description" content="First-person 3D survival horror and co-op game at Site 08. Created by Sohan Roat and Cykf (Saksham Panwar).">
+<meta name="twitter:image" content="https://raw.githubusercontent.com/1Cykf/SCP-THE-REDACTED-HOURS/main/observation.png">
+<meta name="twitter:image:alt" content="Observation room window at Site 08 from SCP: The Redacted Hours">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="author" href="/humans.txt">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "VideoGame",
+  "name": "SCP: The Redacted Hours",
+  "description": "First-person 3D survival horror and co-op browser game set across seven sectors at Site 08, built with Three.js and Rapier.",
+  "genre": ["Survival Horror", "First-Person", "Co-op"],
+  "gamePlatform": "Web Browser",
+  "applicationCategory": "Game",
+  "operatingSystem": "Any",
+  "inLanguage": "en",
+  "isAccessibleForFree": true,
+  "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+  "codeRepository": "https://github.com/1Cykf/SCP-THE-REDACTED-HOURS",
+  "image": "https://raw.githubusercontent.com/1Cykf/SCP-THE-REDACTED-HOURS/main/observation.png",
+  "creditText": "Sohan Roat and Cykf (Saksham Panwar)",
+  "author": [
+    {
+      "@type": "Person",
+      "name": "Sohan Roat"
+    },
+    {
+      "@type": "Person",
+      "name": "Saksham Panwar",
+      "alternateName": "Cykf"
+    }
+  ],
+  "creator": [
+    {
+      "@type": "Person",
+      "name": "Sohan Roat"
+    },
+    {
+      "@type": "Person",
+      "name": "Saksham Panwar",
+      "alternateName": "Cykf"
+    }
+  ]
+}
+</script>
 <style>
 body{margin:0;background:#071014;color:#eefaff;font:14px monospace;overflow:hidden}canvas{display:block}aside{position:absolute;inset:0;background:radial-gradient(transparent 45%,#0009);pointer-events:none}
 section{position:absolute;left:6%;top:50%;transform:translateY(-50%);padding:36px;background:#061116ed;border-left:3px solid #ffc066;line-height:2;max-width:450px}
 h1{font:900 49px Arial;margin:0 0 20px;letter-spacing:-2px}small{letter-spacing:4px;color:#ffc066}button,select{background:#17343d;color:white;border:1px solid #63848a;font:inherit;padding:8px;cursor:pointer}button:hover,button:first-child{background:#ffd08b;color:#121a20}input{vertical-align:middle;accent-color:#ffd08b}footer,pre,b{position:absolute;left:3%;bottom:5%;text-shadow:0 1px 4px black;white-space:pre-line}pre{top:2%;bottom:auto;background:#0009}b{left:50%;bottom:35%;transform:translateX(-50%)}i{position:absolute;left:50%;top:50%;background:white;width:3px;height:3px;border-radius:50%}
 </style>
-<aside><i></i></aside><footer id="hud"></footer><b id="hint"></b><pre id="stats"></pre>
 <link rel="stylesheet" href="/landing.css">
+</head>
+<body>
+<aside><i></i></aside><footer id="hud"></footer><b id="hint"></b><pre id="stats"></pre>
 <section id="menu">
 <header><svg viewBox="0 0 64 64" width="48" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3"><circle cx="32" cy="32" r="24"/><circle cx="32" cy="32" r="15"/><path id="arrow" d="M26 9V4H38V9M32 9V24M26 18L32 24L38 18"/><use href="#arrow" transform="rotate(120 32 32)"/><use href="#arrow" transform="rotate(240 32 32)"/></g></svg><div>SCP FOUNDATION<small>SECURE. CONTAIN. PROTECT.</small></div><span>RESTRICTED ACCESS</span></header>
 <main>
@@ -27,3 +97,5 @@ Graphics <select id="quality"><option>Auto</option><option>Low</option><option>M
 Field of view <input id="fov" type="range" min="55" max="100" value="68"><br>
 Sensitivity　 <input id="sens" type="range" min="5" max="45" value="19"></dialog></section>
 <script type=module src="/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+/* TEAM */
+Creator: Sohan Roat
+Creator: Cykf (Saksham Panwar)
+GitHub: https://github.com/1Cykf/SCP-THE-REDACTED-HOURS
+
+/* SITE */
+Title: SCP: The Redacted Hours
+Language: English
+Standards: HTML5, CSS3, Three.js, Rapier, WebRTC

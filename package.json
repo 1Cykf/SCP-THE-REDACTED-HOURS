@@ -1,4 +1,30 @@
 {
+  "name": "scp-the-redacted-hours",
+  "version": "1.0.0",
+  "private": true,
+  "description": "First-person 3D survival horror and co-op browser game set at Site 08, built with Three.js and Rapier.",
+  "keywords": [
+    "scp",
+    "survival-horror",
+    "threejs",
+    "rapier",
+    "web-game",
+    "co-op"
+  ],
+  "author": "Sohan Roat & Cykf (Saksham Panwar)",
+  "contributors": [
+    {
+      "name": "Sohan Roat"
+    },
+    {
+      "name": "Saksham Panwar (Cykf)"
+    }
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/1Cykf/SCP-THE-REDACTED-HOURS.git"
+  },
+  "license": "CC-BY-SA-3.0",
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
     "playwright": "^1.66.1",

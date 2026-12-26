@@ -1,0 +1,16 @@
+{
+  "name": "SCP: The Redacted Hours",
+  "short_name": "SCP Site 08",
+  "description": "First-person 3D survival horror and co-op game at Site 08 by Sohan Roat and Cykf (Saksham Panwar).",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#071014",
+  "theme_color": "#071014",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
