@@ -6,26 +6,39 @@ import {audio,sound} from './audio.js'
 import {setup,update,hot,game,intercept,pauseUI,lighting,noiseAt,reach} from './survival.js'
 import {aim,begin,cancel,clearFocus} from './interaction.js'
 import {lamp,red,amber} from './materials.js'
+import {run,checkpoint,roles} from './shift.js'
+import {advanceHour,startShift} from './survival.js'
 let level,player,body,controller,n,playing=false,debug=false,modal=false
 const keys=new Set(),v=new T.Vector3(),prev=new T.Vector3(),dir=new T.Vector3()
-function load(index){
+function load(index,displaced=false){
  clearFocus()
  if(level){
  scene.remove(level.root);level.world.free();level.strips.forEach(m=>m.dispose())
  level.root.traverse(o=>{o.geometry?.dispose();if(o.isInstancedMesh)o.dispose()})}
  n=index;level=build(n,R);scene.add(level.root)
  const w=level.world
+ level.seed=run.seed
  setup(level,index,R)
- body=w.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0,.91,index===1&&!cam.position.y?9:-34))
+ body=w.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(displaced?-1:0,.91,displaced?10:index===1&&!cam.position.y?9:-34))
  player=w.createCollider(R.ColliderDesc.capsule(.57,.32),body)
  controller=w.createCharacterController(.015);controller.enableAutostep(.18,.2,false);controller.enableSnapToGround(.2)
  w.step();prev.copy(body.translation());cam.position.copy(prev);cam.position.y=1.63;cam.rotation.set(0,prev.z<0?Math.PI:0,0);v.setScalar(0)
  hud.textContent='ABCDEFG'[n]+'   /   '+names[n].toUpperCase()
+ if(displaced)cam.rotation.y=Math.PI
+ travel.setScalar(0)
 }
 function enter(){modal=false;audio(true);r.domElement.requestPointerLock()}
 function pause(){
  menu.classList.remove('terminal')
- actions.replaceChildren();button(cam.position.y&&started?'Resume':'Enter facility',enter)
+ actions.replaceChildren();button(started?'Resume':'Enter facility',()=>{
+ if(!started){startShift();if(level.seed!==run.seed)load(1)}
+ enter()
+ })
+ if(!started){
+ button(roles[run.role],e=>{run.role=(run.role+1)%3;e.currentTarget.textContent=roles[run.role]})
+ const data=checkpoint()
+ if(data)button('Continue',()=>{startShift(data);load(data.n);enter()})
+ }
  try{records.textContent=JSON.parse(localStorage.getItem('site08.endings')||'[]').length+' / 6 ENDINGS RECOVERED'}catch{}
 }
 function button(label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;actions.append(b)}
@@ -81,7 +94,9 @@ function step(){
  if(d.auto)d.open=d.override||game.stage<3&&(distance<2.86||d===level.doors[1]&&distance<4.6)
  if(d.blocked)d.open=false
  const open=d.open||d.v>.8&&distance<1.3
- const next=T.MathUtils.clamp(d.v+(open?.028:-.028),0,1)
+ const brace=keys.has('KeyZ')&&distance<1.85
+ const rate=keys.has('KeyC')?.009:.028
+ const next=T.MathUtils.clamp(d.v+(brace&&distance>1.04?-.03:open?rate:-rate),0,1)
  if(next===d.v)continue
  if(!d.v||d.v===1){sound(145,.65,.07,Math.sign(d.p.x)*.6);noiseAt(.34)}
  d.v=next
@@ -110,6 +125,7 @@ let last=performance.now(),start=last,count=0,acc=0
 function frame(time){
  const dt=Math.min(.1,(time-last)/1000);last=time
  if(playing){
+ if(advanceHour())load(n===2?1:2,true)
  acc+=dt
  while(acc>=1/60){step();acc-=1/60}
  cam.position.copy(prev).lerp(body.translation(),acc*60);cam.position.y+=height

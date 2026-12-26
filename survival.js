@@ -3,6 +3,8 @@ import {hands,suit} from './avatar.js'
 import {mapKey,drawMap,closeMap} from './map.js'
 import {haunt,leaveFloor,outage} from './haunting.js'
 import {chamber,station,supply,cabinet} from './equipment.js'
+import {run,save,mission,variant,transmit,inspect,wings} from './shift.js'
+import {net} from './link.js'
 import {cam,scene,torch,r} from './render.js'
 import {sound} from './audio.js'
 import {sign,steel,amber,dark} from './materials.js'
@@ -14,6 +16,9 @@ security.layers.enable(2)
 enemy.scale.set(.82,1.23,.8)
 enemy.traverse(o=>{if(o.isMesh)o.material=new T.MeshBasicMaterial({color:0x080507})})
 const feed=new T.WebGLRenderTarget(640,400)
+const double=suit()
+scene.add(double);double.visible=false
+let replayed=false
 const screen=new T.Mesh(new T.PlaneGeometry(1.2,.75),new T.MeshBasicMaterial({map:feed.texture,toneMapped:false}))
 screen.position.z=-.82;cam.add(screen);screen.visible=false
 const ui=document.createElement('div')
@@ -25,17 +30,34 @@ bag.removeAttribute('style')
 bag.id='pockets'
 bag.innerHTML=Array.from({length:6},(_,i)=>'<div><small>'+(i+1)+'</small><span></span></div>').join('')
 msg.style.font='14px Arial'
-const channel=new BroadcastChannel('lockdown-site08'),progress=new Set(),memory={},inventory=['Badge 1','Battery','Battery'],states=['WHITE','YELLOW','ORANGE','RED','BLACK']
+const progress=new Set(),memory={},inventory=['Badge 1','Battery','Battery'],states=['WHITE','YELLOW','ORANGE','RED','BLACK']
 let level,n,clock=0,alert=0,stress=0,battery=100,power=1,eye=0,flash=false,notice='',until=0,phase=0,lean=0,lastPeer=-10,peerFloor,pack=false,selected=0,watch=0,looked=false,hidden='',danger=0,noise=0,ended='',barricade,vent=false
 export const game={locked:false,stage:0}
+export function startShift(data){
+ if(data){
+ Object.assign(run,{role:data.role,missing:data.missing,tokens:data.tokens,seed:data.seed})
+ inventory.splice(0,6,...data.items);clock=data.clock;battery=data.battery;alert=data.alert
+ data.flags.forEach(k=>progress.add(k))
+ for(const [i,items] of data.supplies)supplies.set(i,items)
+ drops.push(...data.drops)
+ }else if(run.role===1)inventory[0]='Badge 3'
+ else if(run.role===2){inventory.push('Battery');run.tokens++}
+}
+export function advanceHour(){
+ if(ended||run.missing||clock<60||game.locked)return false
+ run.missing=true;run.black=3;alert=60;stress=.81;flash=false;noise=0
+ sound(54,2);battery=Math.max(15,battery-22)
+ if(inventory.includes('Battery'))inventory.splice(inventory.indexOf('Battery'),1)
+ if(!inventory.includes('Tape'))inventory.push('Tape')
+ return true
+}
 let physics
 function tell(t){notice=t;until=clock+1.65}
-function mark(k){progress.add(k);channel.postMessage({k})}
-channel.onmessage=({data:d})=>{
- if(d.k){progress.add(d.k);return}
+function mark(k){progress.add(k)}
+net.listen(d=>{
  lastPeer=performance.now();peerFloor=d.n;peer.position.fromArray(d.p);peer.rotation.y=d.y;peer.walk(d.phase,d.speed,d.low,d.side,d.forward)
  for(const k of d.flags)progress.add(k)
-}
+})
 const supplies=new Map(),drops=[],panels=[]
 let animateChamber,finishedAt=0
 function finish(text){
@@ -77,6 +99,20 @@ export function setup(l,index,R){
  const use=(x,y,z,label,action)=>level.items.push({p:new T.Vector3(x,y,z),label,action})
  panels.length=0
  animateChamber=chamber(l,n,R,progress,mark,tell,finish)
+ const recorder=station(l.root,8,-55.48,'FIELD REC')
+ recorder.p.set(8,1.36,-55.14)
+ const unit=l.root.children.at(-1);unit.rotation.y=0
+ panels.push(recorder)
+ l.items.push({p:recorder.p,label:'Play recording',action:()=>{
+ recorder.activate();mark('tape'+n)
+ return wings[n].toUpperCase()+'   /   REC 0'+(n+1)+'\n\n'+transmit(n,true)
+ }})
+ const savePanel=station(l.root,3,-35.58,'CHECKPOINT')
+ l.root.children.at(-1).rotation.y=0;savePanel.p.z=-35.34;panels.push(savePanel)
+ l.items.push({p:savePanel.p,label:'Save  ·  '+run.tokens+' tapes',action:()=>{
+ savePanel.activate()
+ return save({n,items:inventory,clock,battery,alert,flags:[...progress],supplies:[...supplies],drops})
+ }})
  const panel=(x,z,t,fn)=>{
  const panel=station(level.root,x,z,t);panels.push(panel)
  l.items.push({p:panel.p,label:t,action:()=>{panel.activate();return fn()}})}
@@ -91,12 +127,12 @@ export function setup(l,index,R){
  panel(-1.15,11.72,'CCTV',()=>{watch=clock;screen.visible=true})
  if(n===5)panel(1.15,11.72,'Archive',()=>progress.has('log')?finish('ARCHIVE  /  The alarm was a recording of your own escape.'):tell('Missing B incident log'))
  const rank=[2,1,3,4,2,5,4][n]
- if(!supplies.has(n))supplies.set(n,[{item:'Badge '+rank,x:.85,z:8,y:1.05},{item:'Battery',x:-.95,z:-2,y:.97}])
+ if(!supplies.has(n))supplies.set(n,[{item:'Badge '+rank,x:.85,z:8,y:1.05},{item:'Battery',x:-.95,z:variant(n)%2?-2:2,y:.97}])
  for(const o of [...supplies.get(n),...drops.filter(o=>o.floor===n)]){
  if(o.item.startsWith('Badge')&&clearance()>=rank)continue
  pickup(o.item,o.x,o.z,o.y,o)
  }
- for(const [x,z,h] of [[.85,8,.98],[-.95,-2,.86]]){
+ for(const [x,z,h] of [[.85,8,.98],[-.95,supplies.get(n)[1].z,.86]]){
  prop(x,h/2,z,.32,h,.29,dark);prop(x,h-.023,z,.43,.046,.36,steel)
  prop(x,h-.09,z,.334,.021,.301,amber)
  l.world.createCollider(R.ColliderDesc.cuboid(.214,h/2,.18).setTranslation(x,h/2,z))
@@ -135,19 +171,21 @@ export function noiseAt(amount){noise=Math.min(1,noise+amount)}
 export function reach(){arms.reach(false)}
 export function intercept(){
  if(ended)return true
- if(watch){watch=0;screen.visible=false;looked=true;return true}
+ if(watch){if(run.missing)replayed=true;watch=0;screen.visible=false;looked=true;return true}
  if(hidden){hidden='';return true}
  return pack
 }
 export function hot(k){
+ if(run.black>0)return true
  if(ended){if(k==='Enter')location.reload();return}
  if(!watch&&!hidden&&!pack&&mapKey(k,n))return true
  if(k==='KeyI')pack=!pack
+ if(k==='KeyV')tell(transmit(n))
  if(k==='Space'&&eye<10)eye=10.01
  if(k==='KeyF'){flash=!flash;sound(340,.08)}
  if(k==='KeyB')power=power===1?.42:1
  if(k.startsWith('Digit'))selected=Math.min(5,Math.max(0,+k.slice(-1)-1))
- if(k==='KeyG'&&inventory[selected]?.startsWith('Badge')){sound(104,.16);return}
+ if(k==='KeyG'&&(inventory[selected]?.startsWith('Badge')||inventory[selected]==='Tape')){sound(104,.16);return}
  if(k==='KeyG'&&inventory[selected]){
  const p=cam.getWorldDirection(new T.Vector3()).multiplyScalar(.58).add(cam.position)
  const drop={item:inventory.splice(selected,1)[0],x:p.x,z:p.z,y:.084,floor:n}
@@ -159,10 +197,20 @@ let facing=0
 export function update(dt,keys,travel,low,gait){
  const speed=Math.min(1,travel.length()/5)
  ui.hidden=false
+ if(run.black>0){
+ run.black=Math.max(0,run.black-dt);ui.style.background='#000';msg.textContent='';game.locked=true
+ if(!run.black){transmit(n);game.locked=false}
+ return
+ }
  clock+=dt
  if(n===4&&Math.abs(cam.position.x)<.76){
  if(Math.abs(cam.position.z)<3.7&&!vent)vent=Math.sign(cam.position.z)
  if(vent&&cam.position.z*vent< -3.72){mark('drain');vent=false;sound(240,.46)}
+ }
+ if(ended&&ended.startsWith('SIGNAL')&&net.online&&peerFloor===n&&performance.now()-lastPeer<1200){
+ ui.style.background='transparent';bag.hidden=true;self.visible=false;screen.visible=false
+ cam.position.copy(peer.position);cam.position.y=1.64;cam.rotation.set(0,peer.rotation.y,0)
+ peer.visible=false;msg.textContent='Spectating   /   Enter to restart';return
  }
  if(ended){
  ui.style.background='radial-gradient(ellipse at top,#192326,#030508 75%)';ui.style.zIndex='3'
@@ -240,9 +288,11 @@ export function update(dt,keys,travel,low,gait){
  const offset=.16+down*.16
  self.position.set(cam.position.x+Math.sin(cam.rotation.y)*offset,0,cam.position.z+Math.cos(cam.rotation.y)*offset)
  self.rotation.y=facing;self.walk(phase,speed,low,side,forward,down)
- arms.update(dt,phase,speed,stress,torch.visible,side,low,torch)
- if(clock%.1<dt)channel.postMessage({n,p:self.position.toArray(),y:facing,phase,speed,low,side,forward,flags:[...progress]})
- peer.visible=peerFloor===n&&performance.now()-lastPeer<1200
+ arms.update(dt,phase,speed,stress,torch.visible,side,low,torch,clock,keys.has('KeyH'))
+ inspect(pack?inventory[selected]:null,dt)
+ if(clock%.1<dt)net.send({n,p:self.position.toArray(),y:facing,phase,speed,low,side,forward,flags:[...progress]})
+ peer.visible=net.online&&peerFloor===n&&performance.now()-lastPeer<1200
+ net.distance(peer.visible?peer.position.distanceTo(self.position):100)
  game.locked=drawMap(n,level,cam,progress,states[stage],clearance())||!!(hidden||pack||watch)
  bag.hidden=!pack
  if(pack)Array.from(bag.children).forEach((slot,i)=>{
@@ -251,13 +301,24 @@ export function update(dt,keys,travel,low,gait){
  slot.lastChild.textContent=item
  })
  msg.textContent=clock<until&&!game.locked?notice:''
- status.textContent=pack?'L'+clearance()+'    /    '+Math.ceil(battery)+'%':''
+ status.textContent=pack?'L'+clearance()+'    /    '+Math.ceil(battery)+'%\n'+(progress.has('tape'+mission())?'Recording recovered':'REC  /  '+wings[mission()]):''
  if(watch){
  security.position.set(1.3,3.01,7);security.lookAt(self.position.x,1.13,self.position.z)
  const saved=enemy.position.clone(),visible=enemy.visible
  if(!looked&&clock-watch>1.6){enemy.visible=true;enemy.position.copy(self.position);enemy.position.x-=.67}
  self.visible=!looked;screen.visible=false
+ const replay=run.missing&&!replayed
+ const gate=level.doors[3],original=gate.leaves.map(l=>l.leaf.position.clone())
+ if(replay){
+ const t=(clock-watch)%8
+ security.position.set(-1.15,2.82,-2.9);security.lookAt(2,1.24,-6)
+ self.visible=enemy.visible=false;double.visible=true
+ double.position.set(.8+T.MathUtils.smoothstep(t,3,7)*3.6,0,-6+Math.max(0,2-t))
+ double.rotation.y=-Math.PI/2;double.walk(t*6,t<2||t>3&&t<7?.42:0,0)
+ for(const l of gate.leaves)l.leaf.position.copy(l.p).addScaledVector(l.dir,T.MathUtils.smoothstep(t,2,3))
+ }
  r.setRenderTarget(feed);r.render(scene,security);r.setRenderTarget(null)
+ if(replay){double.visible=false;gate.leaves.forEach((l,i)=>l.leaf.position.copy(original[i]))}
  screen.visible=true;self.visible=true;enemy.position.copy(saved);enemy.visible=visible
  }
 }

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {watch} from './shift.js'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 const fabric=new T.MeshStandardMaterial({color:0x414f51}),rubber=new T.MeshStandardMaterial({color:0x222326}),pad=new T.MeshStandardMaterial({color:0x515052}),trim=new T.MeshStandardMaterial({color:0xcc892d}),lens=new T.MeshBasicMaterial({color:0xffefcc})
 const pixels=new Uint8Array(256*256*4)
@@ -124,6 +125,7 @@ export function hands(camera){
  form(arm,[[-s*.009,.008,.002,.018],[-s*.024,.029,-.018,.021],[-s*.041,.045,-.045,.016],[-s*.054,.041,-.065,.014],[-s*.059,.025,-.083,.012],[-s*.06,.018,-.087,.002]],rubber)
  }
  // Right-angle duty light: the fingers wrap around the vertical knurled grip.
+ const dial=watch(arms[0])
  const beam=new T.Group();arms[1].add(beam);beam.position.set(-.034,.081,-.079)
  for(let j=0;j<15;j++){
  const grip=new T.Mesh(new T.CylinderGeometry(.026,.026,.013,28),j%2?pad:rubber)
@@ -141,7 +143,10 @@ export function hands(camera){
  const rest=new T.Vector3(),target=new T.Vector3(),shoulder=new T.Vector3(),elbow=new T.Vector3(),axis=new T.Vector3(),pole=new T.Vector3()
  const lateral=new T.Vector3(1,0,0),along=new T.Vector3(0,0,1)
  const restQ=new T.Quaternion(),actionQ=new T.Quaternion(),turn=new T.Euler()
- return {reach(cardSwipe=true){swipe=.64;showCard=cardSwipe},update(dt,phase,speed,fear,on,side,low,torch){
+ let check=0
+ return {reach(cardSwipe=true){swipe=.64;showCard=cardSwipe},update(dt,phase,speed,fear,on,side,low,torch,time,checking){
+ dial(time)
+ check=T.MathUtils.damp(check,checking?1:0,13,dt)
  swipe=Math.max(0,swipe-dt);card.visible=swipe>0&&showCard;beam.visible=on||raise>.26
  const damp=T.MathUtils.damp,limit=T.MathUtils.clamp
  breath+=dt*(1.75+speed*2.4+fear*1.5)
@@ -157,7 +162,8 @@ export function hands(camera){
  arms.forEach((a,i)=>{
  const s=i?1:-1,k=i?0:Math.sin(swipe/.64*Math.PI),hold=i*raise
  const swing=s*Math.cos(phase-.38)*pace*(1-.72*hold),bob=Math.sin(2*phase-.6)*pace
- const lift=Math.max(hold,k),down=T.MathUtils.smoothstep(look,.55,1.45)
+ const read=i?0:check
+ const lift=Math.max(hold,k,read),down=T.MathUtils.smoothstep(look,.55,1.45)
  const running=run*(1-.58*down),pump=running*Math.max(0,swing)
  const stride=swing*(1-.66*low)*(1-.38*down)
  // Empty wrists hang alongside the hips in body space, independent of view pitch.
@@ -165,6 +171,7 @@ export function hands(camera){
  rest.set(s*(.275+.029*low-.045*pump),-.777+.24*low+.075*stride*stride+.226*running+.166*pump+.008*s,
  .046+.032*s-.287*stride-.205*low-.156*running+.006*Math.sin(breath+s)).applyAxisAngle(lateral,look)
  target.set(s*(i?.218:.098),view*(i?-.205-.047*run:-.092),i?-.348:-.477)
+ if(read>.01)target.set(.025,-.054,-.34)
  // Keep an overhead aim within reach of the shoulder.
  axis.subVectors(target,shoulder).clampLength(0,.627)
  target.copy(shoulder).add(axis)
@@ -174,6 +181,7 @@ export function hands(camera){
  a.position.z-=.025*swing
  restQ.setFromEuler(turn.set(look-1.42+.42*stride+.74*running+.32*low+.045*s,-s*(.07+.39*running),s*(.06+.32*running)))
  actionQ.setFromEuler(turn.set(-.08-pitch+.04*swing+.012*inhale,-s*(i?.28:.14)-yaw,s*(i?.17:.74)+.046*swing))
+ if(read>.01)actionQ.setFromEuler(turn.set(.05,-1.32,-.08))
  a.quaternion.copy(restQ).slerp(actionQ,lift)
  // Two-link arm solve, with the elbow biased down and out.
  const {sleeve,upper}=a.userData

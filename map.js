@@ -1,4 +1,5 @@
 import {names,layouts} from './world.js'
+import {wings,variant} from './shift.js'
 const sheet=document.createElement('canvas')
 sheet.width=1800;sheet.height=1160
 sheet.style.cssText='position:fixed;inset:0;margin:auto;width:min(96vw,148vh,1080px);height:auto;z-index:4;box-shadow:0 0 0 100vmax #03070bdd;pointer-events:none'
@@ -44,7 +45,14 @@ export function drawMap(n,level,cam,progress,state,rank){
  const annex=live&&cam.position.z< -12
  label(annex?'N  /  LIFT':'N  /  ANNEX → LIFT',467,81,yellow,14,'center')
  const X=x=>467+x*(annex?11:18),Y=z=>305+(z+(annex?24:0))*18
- if(annex){
+ if(live&&cam.position.z< -36){
+ box(315,87,304,436,dim)
+ box(317,89,300,432,'#263a40')
+ for(let j=0;j<3;j++)box(317+((variant(n)+j)%2)*159,421-j*108,141,9,dim)
+ label(wings[n].toUpperCase()+'  /  REC',467,120,yellow,14,'center')
+ box(500,517,56,8,mint)
+ label('SOUTH / ANNEX',467,550,mint,13,'center')
+ }else if(annex){
  box(289,87,356,436,dim)
  box(291,89,352,432,'#263a40')
  for(const z of [-29,-19]){
@@ -84,7 +92,10 @@ export function drawMap(n,level,cam,progress,state,rank){
  label(['GATE A','INCIDENT LOG','RELAY C','RELAY D','BREAKER','RESCUE BEACON','GATE B'][floor],467,549,red,14,'center')
  }
  if(live){
- c.save();c.translate(X(cam.position.x),Y(cam.position.z));c.rotate(-cam.rotation.y)
+ c.save()
+ if(cam.position.z< -36)c.translate(317+cam.position.x*18.75,89+(cam.position.z+56)*21.6)
+ else c.translate(X(cam.position.x),Y(cam.position.z))
+ c.rotate(-cam.rotation.y)
  c.beginPath();c.moveTo(0,-12);c.lineTo(9,9);c.lineTo(0,5);c.lineTo(-9,9);c.closePath()
  c.fillStyle=mint;c.strokeStyle='#000';c.lineWidth=3;c.stroke();c.fill();c.restore()
  }

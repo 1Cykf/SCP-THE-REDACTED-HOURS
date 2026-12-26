@@ -57,3 +57,7 @@ dt{color:var(--signal)}
 #pockets .badge:before,#pockets .cell:before{content:'';transform:rotate(-12deg);box-shadow:2px 3px 8px black}
 #pockets .badge:before{width:48%;height:29%;border-radius:3px;background:linear-gradient(#e69235 24%,#d8d6c8 25% 58%,#272f35 59% 82%,#d8d6c8 83%)}
 #pockets .cell:before{width:16%;height:44%;border-radius:3px;background:linear-gradient(#aaa 4%,#d68939 5% 30%,#34393d 31% 92%,#aaa 93%);border:1px solid #aaa}
+#squad{line-height:1.55}
+#squad textarea{display:block;width:95%;background:#080d10;color:#ddd;margin:10px 0;padding:8px}
+#squad button{font-size:12px;padding:9px}
+#squad output{color:#ffc066}
