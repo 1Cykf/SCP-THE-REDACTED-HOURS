@@ -1,16 +1,20 @@
 import * as T from 'three'
 import {variant,wings,wingAt} from '../game/shift.js'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import {placeModels,doorLeaf,LOCKER} from './models.js'
 import {fuse} from '../engine/fuse.js'
 import {steel,dark,wall,floor,pipe,white,lamp,amber,red,glass,sign,armor,edgeShade,natural} from '../engine/materials.js'
 const warm=new T.MeshBasicMaterial({color:new T.Color(4,1.15,.58)})
 const black=natural(new T.MeshStandardMaterial({color:0x24282b,metalness:.2,roughness:.5}))
 const screenGlow=new T.MeshBasicMaterial({color:0x1d6470})
 // Half-width of a sector and the ceiling height inside its rooms.
-export const SPAN=14
-const HIGH=4.6
+export const SPAN=21
+const HIGH=5.2
+// Measured from a room's door: its back wall, and where the corner lockers start.
+const BACK=.2-SPAN+2.5,CORNER=BACK+.65+4*LOCKER.x
 const paint=(color,roughness=.6)=>natural(new T.MeshStandardMaterial({color,roughness,metalness:.05}))
 const accents=[0x2f6f9f,0x2a8f86,0xc98a2b,0xb5382f,0x5c7f3a,0x4a5aa8,0x7d8a94].map(c=>paint(c))
+const trim=paint(0xe6e9ea,.46)
 const fabric=paint(0x3f5f7a,.95),leaf=paint(0x3f7a45,.9),wood=paint(0xa67c52,.7),crate=paint(0x7f8a5c,.8)
 // Furniture for the far half of each room, in the same order as the names in layouts.
 const kits=['lounge desks cafe benches','lab console bed benches','cell console cell cell','generator tank generator tank','tank generator rack workbench','console desks rack shelf','crates shelf crates console']
@@ -44,25 +48,37 @@ export function build(n,R){
  if(block)solid(p,w,h,d)
  batches.get(key).list.push(new T.Matrix4().makeRotationFromEuler(new T.Euler(type==='h'?Math.PI/2:0,angle,0,'YXZ')).setPosition(p))
  }
+ // Corridor kit. x, y, z is the middle of a wall's face, or of a floor or ceiling panel.
+ const models=[]
+ function piece(kind,x,y,z,w,h,d,turn=0,glow){models.push({kind,glow,zone:origin.z+z<-12?'annex':'hall',p:point(x,y,z),turn:angle+turn,size:new T.Vector3(w,h,d)})}
  function plate(x,y,z,w,t){box(x,y,z,w,w*.1875,.025,sign(t))}
  function light(x,z,color,power,room,y=2.93){lights.push({p:point(x,y,z),color,power,room})}
+ const lockers=[]
+ function computer(x,y,z,turn=0){models.push({kind:'computer',p:point(x,y,z),turn:angle+turn})}
+ // L-shaped desk. z is its back edge; the short arm runs along the outer wall, a says which.
+ function desk(a,x,z,w,d,h){
+ models.push({kind:a>0?'deskMirrored':'desk',p:point(x,0,z),turn:angle,size:new T.Vector3(w,h,d)})
+ solid(point(x,h-.04,z+d*.21),w,.08,d*.42)
+ solid(point(x+a*w*.311,h-.04,z+d*.71),w*.377,.08,d*.58)
+ solid(point(x-a*w*.39,h*.45,z+d*.22),w*.19,h*.9,d*.42)
+ }
+ function chair(x,z){
+ // Nobody leaves a chair perfectly square to the desk.
+ models.push({kind:'chair',p:point(x,0,z),turn:angle+.5*Math.sin(x*7.3+z*3.1+n)})
+ solid(point(x,.36,z),.5,.72,.5)
+ }
  function furnish(kind,x,z){
  const a=Math.sign(x)
  if(kind==='lounge'){
  box(x,.27,z,2.5,.36,.95,fabric,true,'r');box(x,.66,z-.4,2.5,.62,.22,fabric,false,'r')
  for(const b of [-1,1])box(x+b*1.17,.48,z,.2,.42,.95,fabric,false,'r')
  box(x,.38,z+1.35,1.3,.07,.62,wood,true,'r');box(x,.18,z+1.35,.9,.34,.36,dark)
- box(a*5.35,.28,z,.56,.56,.56,white,true,'v')
- for(let j=0;j<9;j++)box(a*5.35+.17*Math.sin(j*2.4),.86+j%3*.16,z+.17*Math.cos(j*2.4),.05,.7,.16,leaf)
+ box(a*5.1,.28,z,.56,.56,.56,white,true,'v')
+ for(let j=0;j<9;j++)box(a*5.1+.17*Math.sin(j*2.4),.86+j%3*.16,z+.17*Math.cos(j*2.4),.05,.7,.16,leaf)
  }else if(kind==='desks'||kind==='console'){
- box(x,.76,z,3,.07,1,kind==='desks'?wood:white,true,'r')
- for(const b of [-1,1])box(x+b*1.35,.37,z,.1,.74,.9,dark)
- for(const b of kind==='desks'?[-.7,.7]:[-1,0,1]){
- box(x+b,1.16,z-.22,.84,.5,.05,black,false,'r');box(x+b,.88,z-.22,.07,.2,.07,steel)
- box(x+b,1.16,z-.19,.76,.42,.012,kind==='desks'?glass:screenGlow)
- box(x+b,.81,z+.2,.5,.025,.17,dark)
- }
- box(x,.46,z+.95,.52,.1,.52,fabric,true,'r');box(x,.24,z+.95,.09,.4,.09,steel,false,'v');box(x,.82,z+1.18,.5,.58,.08,fabric,false,'r')
+ desk(a,x,z-.8,3.2,1.95,.78)
+ for(const b of kind==='desks'?[-.35,1.1]:[-1.15,-.3,1.1])computer(x+a*b,.78,z-.4,b>1?-a*.5:0)
+ chair(x-a*.3,z+.45)
  }else if(kind==='cafe'){
  box(x,.76,z,1.3,.06,1.3,white,true,'v');box(x,.38,z,.14,.74,.14,steel,false,'v')
  for(let j=0;j<4;j++){
@@ -81,7 +97,7 @@ export function build(n,R){
  box(x+.85,.95,z-.7,.05,1.9,.05,steel,false,'v');box(x+.85,1.75,z-.6,.3,.22,.1,black,false,'r');box(x+.85,1.75,z-.54,.25,.17,.012,screenGlow)
  }else if(kind==='cell'){
  // Open-fronted bay: bed on the side wall, bars either side of the way in.
- box(a*5.2,.38,z,1.05,.2,2.1,steel,true);box(a*5.2,.54,z,.98,.14,2.02,fabric,false,'r');box(a*5.2,.65,z-.78,.6,.1,.36,white,false,'r')
+ box(a*4.92,.38,z,1.05,.2,2.1,steel,true);box(a*4.92,.54,z,.98,.14,2.02,fabric,false,'r');box(a*4.92,.65,z-.78,.6,.1,.36,white,false,'r')
  box(a*3.6,.4,z-1.1,.42,.8,.42,white,true,'v')
  for(let j=0;j<7;j++)box(a*(3.1+j*.42),1.6,z+1.5,.045,3.2,.045,steel,true,'v')
  for(const y of [.1,1.7,3.2])box(a*4.36,y,z+1.5,2.9,.07,.07,steel)
@@ -115,33 +131,34 @@ export function build(n,R){
  box(x+u,y,z+v,w,w,w,crate,true);for(const q of [-.36,.36])box(x+u,y+q*w,z+v,w+.03,.07,w+.03,dark)}
  }}
  function use(x,z,label,action,extra={}){items.push({p:point(x,1.5,z),label,action,...extra})}
- box(0,-.09,0,SPAN*2,.18,24,floor,true);box(0,3.65,0,5.2,.3,24,dark)
+ box(0,-.09,0,SPAN*2,.18,24,floor,true);box(0,4.05,0,4.9,.3,23.9,dark)
+ // Room floors: plates with open seams, turned about so the pattern does not repeat.
+ for(const s of [-1,1])for(let i=0;i<5;i++)for(let j=0;j<6;j++)
+ models.push({kind:'plates',p:point(s*(4.46+i*3.64),-.01,-10+j*4),turn:(i+j)%2*Math.PI,size:new T.Vector3(3.61,.022,3.97)})
  const strips=new Map()
+ for(let z=-10;z<12;z+=4){
+ strips.set(z,lamp.clone())
+ piece('floor',0,-.056,z,4.2,.1,4);piece('ceiling',0,3.4,z,4.4,.42,4,0,strips.get(z))
+ light(0,z,0xfff1e4,5.5)
+ }
+ for(const s of [-1,1])for(const z of [-11.8,0,11.8])piece('pillar',s*1.76,0,z,.42,3.5,.8,-s*Math.PI/2)
  for(let s of [-1,1]){
  box((SPAN-.1)*s,HIGH/2,0,.2,HIGH,24,wall,true)
  if(s===1)box(0,HIGH/2,12,SPAN*2,HIGH,.2,wall,true)
  box(s*(SPAN+1.6)/2,HIGH/2,-12,SPAN-1.6,HIGH,.2,wall,true)
  box(s*(SPAN+2.4)/2,HIGH/2,0,SPAN-2.4,HIGH,.2,wall,true)
  box(s*(SPAN+2.4)/2,HIGH+.15,0,SPAN-2.4,.3,24,white)
- box(s*2.5,4.1,0,.2,1.2,24,wall)
- box(s*.42,3.24,0,.048,24,.048,steel,false,'h')
- box(s*1.64,3.34,0,.29,.32,24,black)
- for(let z=-11;z<12;z+=2){
- box(s*.79,3.26,z,.56,.44,1.98,armor)
- box(s*.79,3.25,z-.98,.59,.47,.035,steel)
- box(s*.47,3.03,z,.035,.1,1.94,steel)
- if((z+11)%4===0){
- if(!strips.has(z))strips.set(z,lamp.clone())
- box(s*.04,3.16,z,.08,.075,1.36,strips.get(z))
- box(s*1.42,3.22,z,.14,.08,1.85,strips.get(z))
+ box(s*2.5,(HIGH+3.5)/2,0,.2,HIGH-3.5,24,wall)
  }
- }}
- for(let z=-11;z<12;z+=4)light(0,z,0xfff1e4,5.5)
  // North annex: a ring around the central plant with a cross passage.
  box(0,-.09,-24,32,.18,24,floor,true)
  box(0,3.65,-24,32,.3,24,dark)
  box(-3,1.75,-36,26,3.5,.2,wall,true)
  box(14.5,1.75,-36,3,3.5,.2,wall,true)
+ function windows(x,z,w,turn){
+ piece('window',x,0,z+(turn?-.3:.3),w,3.5,.3,turn);box(x,2.6,z,w,1.3,.04,black)
+ }
+ for(const [x,w] of [[-14.2,3.6],[-10.6,3.6],[-7,3.6],[-3.4,3.6],[3.7,4.2],[7.9,4.2],[14.5,3]])windows(x,-35.9,w,0)
  buildWing(wingAt(n),variant(n))
  function buildWing(n,layout){
  plate(11.5,2.94,-35.83,2.9,wings[n].toUpperCase())
@@ -202,26 +219,23 @@ export function build(n,R){
  box(0,3.1,-12,3.2,.8,.35,steel)
  plate(0,3.04,-11.79,2.8,'NORTH ANNEX / LIFT')
  for(const s of [-1,1]){
- box(s*(SPAN+16)/2,1.75,-12,16-SPAN,3.5,.2,wall,true)
  box(s*15.9,1.75,-24,.2,3.5,24,wall,true)
  box(s*15.76,1.27,-24,.09,.2,24,stripe)
  for(const z of [-29,-19]){
- box(0,1.75,z,16,3.5,6,wall,true)
- for(const side of [-1,1]){
- box(s*4,1.28,z+side*3.02,8,.24,.06,stripe)
- for(let j=1;j<=7;j+=2)box(s*j,1.75,z+side*3.09,.14,3.5,.18,dark)
- }
+ // Solid to its full depth, but the machinery is set back into both faces.
+ if(s>0){solid(point(0,1.75,z),16,3.5,6);box(0,1.75,z,16,3.5,4.4,dark)}
+ for(const side of [-1,1])for(let j=1;j<=7;j+=2)piece('wall',s*j,0,z+side*3,2,3.5,.78,side>0?0:Math.PI)
  box(s*8.06,1.75,z,.16,3.5,5.9,dark)
  for(let j=-2;j<=2;j++)box(s*8.26,1.75,z+j,.34,3.5,.34,j===0?pipe:steel,true,'v')
  }
+ for(let z=-34;z<-12;z+=4)piece('floor',s*11.55,-.056,z,4.2,.1,4)
+ for(let j=0;j<4;j++)windows(s*(3.4+j*3.6),-12.1,3.6,Math.PI)
  for(let j=0;j<3;j++)box(s*(9+j*.42),3.19,-24,.29,24,.29,j===1?pipe:steel,false,'h')
  for(let z=-34;z<=-14;z+=4){
  const x=s*11.55
  box(x,3.34,z,2.5,.23,.42,dark)
  box(x,3.21,z,2.34,.05,.22,lamp)
  light(x,z,s<0?0xeaf3ff:0xfff0dd,13,8)
- box(x-1.38,.006,z,.06,.01,4,white)
- box(x+1.38,.006,z,.06,.01,4,white)
  if(s<0){
  box(-14.55,1.5,z,1.52,3,3,dark,true)
  for(let j=0;j<11;j++){
@@ -235,8 +249,7 @@ export function build(n,R){
  }
  for(const z of [-34,-24,-14]){
  for(const x of [2,6]){
- box(s*x,3.32,z,.44,.24,2.33,dark)
- box(s*x,3.18,z,.22,.04,2.13,lamp)
+ piece('ceiling',s*x,3.18,z,4,.34,4,Math.PI/2);piece('floor',s*x,-.056,z,4,.1,4,Math.PI/2)
  light(s*x,z,0xfff3e2,11,8)
  }
  }
@@ -255,30 +268,16 @@ export function build(n,R){
  const s=i%2?1:-1,z=i<2?6:-6,t=layouts[n].split(' ')[i]
  origin.set(s*2.5,0,z);angle=-s*Math.PI/2
  for(let a of [-1,1]){
- box(a*3.55,1.75,.28,4.9,3.5,.84,wall,true)
- box(a*3.55,1.75,.702,4.9,3.5,.002,edgeShade)
- box(a*3.55,.132,.72,4.9,.024,.04,steel)
- box(a*3.55,3.13,.732,4.9,.06,.08,dark)
- box(a*3.55,1.3,.707,4.9,.18,.015,stripe)
- box(a*3.55,.06,.71,4.9,.12,.03,stripe)
- box(a*1.21,1.13,.41,.34,2.26,1.12,armor,true,'r')
+ solid(point(a*3.55,1.75,.28),4.9,3.5,.84);box(a*3.55,1.75,-.09,4.9,3.5,.1,wall)
+ for(const u of [2.99,4.99])piece('wall',a*u,0,.7,2.02,3.5,.76)
+ piece('pillar',a*1.74,0,.74,.42,3.5,.8)
+ solid(point(a*1.21,1.13,.41),.34,2.26,1.12)
+ box(a*1.21,1.26,.91,.36,1,.1,armor,false,'r')
  box(a*1.21,1.26,.966,.34,.94,.04,black)
- box(a*1.21,.14,.966,.34,.28,.04,black)
- for(let j=0;j<7;j++)box(a*1.21,.052+j*.029,.993,.254,.013,.024,steel)
- for(const side of [-1,1]){
- box(a*1.21+side*.148,1.12,.977,.012,2.19,.018,steel)
- for(const y of [.26,.84,1.67,2.18])box(a*1.21+side*.122,y,.995,.024,.022,.024,steel,false,'h')
- }
  plate(a*1.21,1.76,.995,.27,'OVERRIDE')
  box(a*1.21,1.43,1.007,.19,.055,.19,steel,false,'h')
  box(a*1.21,1.43,1.066,.095,.105,.095,black,false,'h')
  box(a*1.21,1.43,1.122,.051,.015,.051,steel,false,'h')
- const arch=new T.Mesh(new T.RingGeometry(.34,.69,48,1,a===1?0:Math.PI/2,Math.PI/2),black)
- arch.position.copy(point(a*.69,2.23,.969));arch.rotation.y=angle;root.add(arch)
- for(const radius of [.35,.45,.57,.68]){
- const trim=radius===.35||radius===.68
- const arc=new T.Mesh(new T.TorusGeometry(radius,trim?.012:.009,8,48,Math.PI/2),trim?steel:warm)
- arc.position.copy(point(a*.69,2.23,.989));arc.rotation.order='YXZ';arc.rotation.y=angle;arc.rotation.z=a===1?0:Math.PI/2;root.add(arc)}
  box(a*1.21,.93,1,.26,.14,.07,black)
  plate(a*1.21,.94,1.053,.25,String(3541+i*317))
  const signal=new T.Mesh(new T.BoxGeometry(.105,.031,.033),red)
@@ -293,34 +292,21 @@ export function build(n,R){
  wheel.userData.doorIndex=i
  wheel.userData.reader=point(a*1.21,1.03,1.05)
  }
- box(0,3,.28,2.3,1,.84,wall)
- box(0,2.74,.44,1.41,.36,1.08,armor,false,'r')
- plate(0,2.76,1,1.43,'SCP-R '+(3541+i*317))
+ piece('frame',0,0,.884,2.85,3.11,.95);box(0,3.3,.3,2.9,.4,.8,dark);box(0,3.18,.08,2.3,.62,.42,dark)
+ plate(0,2.86,.93,1.2,'SCP-R '+(3541+i*317))
+ box(0,(HIGH+3.52)/2,-.29,2.24,HIGH-3.52,.34,trim)
  box(0,.015,.44,2.1,.03,1.04,steel,false)
  for(let k=-8;k<=8;k++)box(k*.12,.032,.87,.05,.01,.14,black)
- if(i===1)for(let k=-5;k<=5;k++)for(let j=0;j<11;j++)box(k*.48,.013,-.32-j*.48,.476,.025,.476,(k+j)%2?armor:black)
- const door={p:point(0,1.3,0),auto:i<2,open:false,v:i===1?1:0,leaves:[]}
+ const door={p:point(0,1.3,0),reach:[2.86,4.6,2.2,2.2][i],open:false,v:i===1?1:0,leaves:[]}
  for(let a of [-1,1]){
- const leaf=new T.Group();leaf.rotation.y=angle
- for(const y of [-1.13,1.13]){
- const rail=new T.Mesh(new RoundedBoxGeometry(.98,.052,.03,2,.009),steel)
- rail.position.set(0,y,.096);leaf.add(rail)}
- for(const y of [-.92,-.65,-.38]){
- const rib=new T.Mesh(new RoundedBoxGeometry(.082,.19,.036,2,.012),dark)
- rib.position.set(a*.448,y,.099);leaf.add(rib)}
- for(let [w,h,d,y,m] of [[1.09,2.56,.14,0,steel],[1.086,2.53,.19,0,armor]]){
- const part=new T.Mesh(new RoundedBoxGeometry(w,h,d,2,.045),m);part.position.y=y;part.castShadow=true;leaf.add(part)}
- const start=a>0?-Math.PI/2:Math.PI/2
- for(const geo of [new T.CircleGeometry(.35,48,start,Math.PI),new T.TorusGeometry(.35,.02,10,48,Math.PI),new T.TorusGeometry(.39,.008,8,48,Math.PI)]){
- const port=new T.Mesh(geo,geo.type==='CircleGeometry'?black:steel)
- if(geo.type==='TorusGeometry')port.rotation.z=start
- port.position.set(-a*.545,.42,.105);leaf.add(port)}
+ const leaf=doorLeaf(a,1.09,2.6,.29,[new T.Plane(new T.Vector3(0,0,1),1.4-z),new T.Plane(new T.Vector3(0,0,-1),1.4+z)])??new T.Group().add(new T.Mesh(new RoundedBoxGeometry(1.09,2.56,.19,2,.045),armor))
+ leaf.rotation.y=angle
  root.add(leaf);const p=point(a*.55,1.28,.48),dir=point(a*1.12,0,0).sub(origin)
  leaf.position.copy(p).addScaledVector(dir,door.v)
  door.leaves.push({leaf,p,dir,body:solid(leaf.position,1.09,2.56,.2)})}
  doors.push(door)
  door.wheels=root.children.filter(o=>o.userData.doorIndex===i)
- if(!door.auto)use(0,.48,i===3?'Scan staff badge':'Cycle bulkhead',()=>door.open=!door.open,{door})
+ if(i===3)use(0,.48,'Scan staff badge',()=>{},{door})
  use(-1.78,.77,'Toggle room lights',()=>lights.filter(l=>l.room===i).forEach(l=>l.off=!l.off))
  const rocker=new T.Mesh(new RoundedBoxGeometry(.141,.206,.074,2,.012),steel)
  rocker.position.copy(point(-1.78,1.48,.789));rocker.rotation.order='YXZ';rocker.rotation.y=angle;rocker.userData.keep=true
@@ -334,47 +320,71 @@ export function build(n,R){
  for(let j=0;j<9;j++)box(-1.8,y+.1-j*.022,.815,.18+(j%3)*.036,.006,.01,amber)}
  for(let a of [-1,1]){
  const x=a*3
- for(const z of [-3.6,-8.2]){
+ for(const z of [-3.6,-9.2,-14.6]){
  box(x,HIGH-.08,z,2.9,.16,.6,steel)
  box(x,HIGH-.18,z,2.73,.04,.42,lamp)
- light(x,z,0xeaf2ff,z>-5?10:7,i,HIGH-.75)
+ light(x,z,0xeaf2ff,z>-5?12.5:11,i,HIGH-.75)
  }
- box(a*5.88,.5,-5.65,.03,1,11.3,stripe)
- for(let k=0;k<4;k++){
- let u=a*(1.35+k*1.17)
- box(u,1.25,-10.95,1.14,2.5,.65,dark,true)
- box(u,1.31,-10.6,1.08,2.31,.06,white)
- box(u+.38,1.2,-10.54,.045,.39,.07,dark)
- for(let j=0;j<6;j++)box(u,2.06+j*.045,-10.56,.71,.021,.034,dark)
- }
- furnish(kits[n].split(' ')[i],a*3.4,-8.6)
+ // Wall bays, mostly plain. Pipes and controls only in the middle of each side and on one side of the door.
+ const tint=stripe.color.clone().lerp(new T.Color(0x59636a),.4)
+ const bay=(kind,x,y,z,w,h,d,turn)=>models.push({kind,zone:i,tint,p:point(x,y,z),turn:angle+turn,size:new T.Vector3(w,h,d)})
+ const run=(-.5-CORNER)/4
+ for(let j=0;j<4;j++)bay(j%2?'bay':'bayPlain',a*5.45,0,-.5-run*(j+.5),run,HIGH,.42,-a*Math.PI/2)
+ // Above the lockers the wall carries on as shorter bays.
+ bay('bayPlain',a*5.45,2.13,(CORNER+BACK)/2,CORNER-BACK,HIGH-2.13,.42,-a*Math.PI/2)
+ bay('bayPlain',a*3.98,2.13,BACK+.45,2.95,HIGH-2.13,.42,0)
+ bay(a>0?'bay':'bayPlain',a*3.32,0,-.47,4.26,HIGH,.3,Math.PI)
+ if(a>0)bay('bay',0,0,BACK+.45,5.02,HIGH,.42,0)
+ // Pieces of the laboratory kit: pillars over the joins between bays, and service pipes in the working sectors.
+ const lab=(kind,x,y,z,k,turn=0,size=new T.Vector3(k,k,k))=>models.push({kind,zone:i,p:point(x,y,z),turn:angle+turn,size})
+ for(const z of kits[n].split(' ')[i]==='cell'?[-3.78,-11]:[-3.78,-8.08,-11]){
+ lab('labPillar',a*6,0,z,1,-a*Math.PI/2,new T.Vector3(3.45,HIGH,4.6));solid(point(a*5.5,1.75,z),.84,3.5,.9)}
+ if(industrial)for(const z of [-2.2,-5.67,-9.14,-12.61])lab('labPipes',a*4.95,HIGH-.24,z,1,Math.PI/2,new T.Vector3(1.93,.45,.3))
+ if(a>0)for(const z of [-3.6,-9.2,-14.6])lab('labCanister',0,HIGH,z,.42)
+ // Corner posts and door jambs close the gaps between bays.
+ box(a*5.66,HIGH/2,-.32,.5,HIGH,.4,trim);box(a*5.66,HIGH/2,BACK+.22,.5,HIGH,.46,trim);box(a*1.16,HIGH/2,-.31,.12,HIGH,.38,trim)
+ solid(point(a*5.675,1.75,(BACK-.2)/2),.45,3.5,-BACK-.2);solid(point(a*3.35,1.75,-.305),4.2,3.5,.33)
+ furnish(kits[n].split(' ')[i],a*3.4,-8.9)
+ // The far end stays open, with one more piece on alternate sides.
+ if(a===(i%3?1:-1))furnish(kits[n].split(' ')[(i+2)%4],a*3.4,-13.2)
  if(industrial||n===2){
  furnish(n===6?'crates':n===2?(i===1?'rack':'bed'):n===3?'tank':i<2?'tank':'generator',x,-3.8)
  }else{
- box(x,.81,-3.9,3.55,.11,1.28,white,true,'r')
- for(let b of [-1,1]){
- box(x+b*1.38,.4,-3.9,.61,.8,1.15,steel)
- for(let j=0;j<3;j++)box(x+b*1.38,.16+j*.24,-3.31,.56,.21,.05,dark)
- box(x+b*.65,1.02,-4.11,.08,.34,.08,steel)
- box(x+b*.65,1.38,-4.05,1.1,.66,.07,black,false,'r')
- box(x+b*.65,1.38,-4.01,1.02,.58,.012,screenGlow)
- for(let j=0;j<6;j++)box(x+b*.65-.18,1.58-j*.075,-4,.5-(j%3)*.11,.022,.006,lamp)
- for(let j=0;j<8;j++){const h=.06+.2*Math.abs(Math.sin(j+i));box(x+b*.65+.2+j*.03,1.18+h/2,-4,.018,h,.006,j===5?amber:lamp)}
- }
- box(x,.9,-3.48,.75,.05,.26,dark)
- box(x,.46,-2.6,.62,.13,.63,fabric,true,'r');box(x,.26,-2.6,.1,.5,.1,steel,false,'v');box(x,.85,-2.32,.62,.78,.12,fabric,false,'r')
- if(n===1)for(let j=0;j<7;j++)box(x-1.48+j*.09,1,-3.6,.068,.28,.068,j%2?glass:steel,false,'v')
- use(x,-3.27,'Read workstation',()=>code+'0'+(i+1)+' / '+t+'\n02:14   Pressure drop in service line 4.\n02:17   East bulkhead sealed. Staff clearance active.')
+ // The containment chamber stands in the middle of the last room, so its desks keep clear.
+ const x=a*(i===3?3.5:3)
+ desk(a,x,-4.5,i===3?3.2:3.5,2.15,.84)
+ computer(x-a*.3,.84,-4.05);computer(x+a*1.1,.84,-3.98,-a*.5)
+ chair(x-a*.38,-2.85)
+ if(n===1){
+ box(x-a*1.28,.9,-3.85,.62,.025,.1,steel)
+ for(let j=0;j<7;j++)box(x-a*(1.55-j*.09),.92,-3.85,.03,.15,.03,glass,false,'v')}
+ use(x-a*.3,-3.5,'Read workstation',()=>code+'0'+(i+1)+' / '+t+'\n02:14   Pressure drop in service line 4.\n02:17   East bulkhead sealed. Staff clearance active.')
  }}
+ // Lockers wrap both back corners: four on the back wall and four on the side wall of each.
+ for(const [c,a] of [-1,1].entries()){
+ for(let k=0;k<8;k++){
+ const side=k>3,face=side?-a*Math.PI/2:0,off=(k%4+.5)*LOCKER.x
+ const x=side?a*5.56:a*(5.25-off),z=side?BACK+.65+off:BACK+.34
+ const p=point(x,0,z)
+ // Three in each room open. The ones tight in the corner never do.
+ if([1+i%3,5+(i+n)%3,9+(i+2*n)%3].includes(c*8+k))lockers.push({p,turn:angle+face,front:point(side?x-a*.34:x,1.3,side?z:z+.34)})
+ else models.push({kind:'locker',p,turn:angle+face,size:LOCKER})
+ }
+ box(a*5.57,LOCKER.y/2,BACK+.32,.64,LOCKER.y,.64,trim)
+ solid(point(a*(5.9+2.59)/2,LOCKER.y/2,BACK+.34),3.31,LOCKER.y,LOCKER.z)
+ solid(point(a*5.56,LOCKER.y/2,(CORNER+BACK+.65)/2),LOCKER.z,LOCKER.y,CORNER-BACK-.65)
+ }
+ solid(point(0,1.75,BACK+.22),5.2,3.5,.45)
  if(n===1||n===2){
  for(const a of [-1,1]){
- box(a*3.6,1.65,-6.3,4.6,3.3,.055,glass,true)
- for(const x of [1.3,3.6,5.86])box(a*x,1.65,-6.3,.09,3.3,.12,steel)}
- box(0,3.34,-6.3,11.8,.12,.14,steel)
- plate(0,3.1,-6.22,2.2,'RESTRICTED ACCESS')}
+ box(a*3.6,1.65,-6.6,4.6,3.3,.055,glass,true)
+ for(const x of [1.3,3.6,5.86])box(a*x,1.65,-6.6,.09,3.3,.12,steel)}
+ box(0,3.34,-6.6,11.8,.12,.14,steel)
+ plate(0,3.1,-6.52,2.2,'RESTRICTED ACCESS')}
  }
  for(const {geo,m,list} of batches.values()){
  const mesh=new T.InstancedMesh(geo,m,list.length)
  list.forEach((mat,i)=>mesh.setMatrixAt(i,mat));mesh.receiveShadow=true;mesh.castShadow=!m.isMeshBasicMaterial&&!m.transparent;root.add(mesh)}
- return {root:fuse(root),world,doors,items,lights,strips}
+ const {corridor,rooms}=placeModels(root,models)
+ return {root:fuse(root),world,doors,items,lights,strips,lockers,corridor,rooms}
 }

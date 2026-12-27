@@ -13,7 +13,10 @@ try{
  await p.keyboard.down('Shift')
  async function move(key,axis,value,sign){
  await p.keyboard.down(key)
- await p.waitForFunction(([a,v,s])=>camera.position[a]*s>=v*s,[axis,value,sign])
+ // Let go inside the page. A busy computer can take metres of sprinting to hear back from here.
+ await p.evaluate(([k,a,v,s])=>new Promise(done=>{(function look(){
+ if(camera.position[a]*s<v*s)return requestAnimationFrame(look)
+ dispatchEvent(new KeyboardEvent('keyup',{code:'Key'+k.toUpperCase()}));done()})()}),[key,axis,value,sign])
  await p.keyboard.up(key)
  console.log(await p.evaluate(()=>camera.position.toArray()))
  }

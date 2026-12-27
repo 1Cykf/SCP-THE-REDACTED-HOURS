@@ -1,6 +1,8 @@
 import * as T from 'three'
 import R from '@dimforge/rapier3d-compat'
-import {build,names} from './world/world.js'
+import {build,names,SPAN} from './world/world.js'
+import {loadPlayer} from './game/player.js'
+import {loadModels} from './world/models.js'
 import {cam,scene,torch,r,draw,adapt,stir} from './engine/render.js'
 import {audio,sound,footstep} from './engine/audio.js'
 import {setup,update,hot,game,intercept,pauseUI,lighting,noiseAt,reach,advanceHour,startShift} from './game/survival.js'
@@ -113,7 +115,7 @@ window.onkeyup=e=>{keys.delete(e.code);if(e.code==='KeyR')cancel()}
 window.onmousedown=e=>{if(e.button===0)interact()}
 window.onmouseup=e=>{if(e.button===0)cancel()}
 window.onmousemove=e=>{
- if(!playing||game.locked)return
+ if(!playing||game.locked&&!game.peeking)return
  const dx=e.movementX,dy=e.movementY
  if(skipMove){skipMove=false;if(Math.abs(dx)>80||Math.abs(dy)>80)return}
  if(!Number.isFinite(dx)||!Number.isFinite(dy)||Math.abs(dx)>500||Math.abs(dy)>500)return
@@ -131,11 +133,16 @@ function step(){
  wheel.userData.signal.material=d.denied>performance.now()?red:d.v>.1?lamp:amber
  }
  const distance=Math.hypot(p.x-d.p.x,p.z-d.p.z)
- if(d.auto)d.open=d.override||game.stage<3&&(distance<2.86||d===level.doors[1]&&distance<4.6)
+ // Sensors slide every door open. A door above your clearance refuses once per approach,
+ // and once containment fails the sensors die and only the override wheels work.
+ const near=distance<d.reach,barred=!!d.needs?.()
+ if(near&&barred&&!d.refused)d.refuse()
+ d.refused=near&&barred
+ d.open=d.override||game.stage<3&&(near&&!barred||game.crewNear(d.p,d.reach))
  if(d.blocked)d.open=false
  const open=d.open||d.v>.8&&distance<1.3
  const brace=keys.has('KeyZ')&&distance<1.85
- const rate=keys.has('KeyC')?.009:.028
+ const rate=keys.has('KeyC')?.009:open?.042:.028
  const peek=keys.has('KeyL')&&distance<2&&distance>1.04&&open
  const next=T.MathUtils.clamp(d.v+(brace&&distance>1.04?-.03:peek?T.MathUtils.clamp(.28-d.v,-.018,.018):open?rate:-rate),0,1)
  if(next===d.v)continue
@@ -193,6 +200,17 @@ function frame(time){
  const sprinting=playing&&!game.locked&&(keys.has('ShiftLeft')||keys.has('ShiftRight'))&&travel.length()>3.2
  fovBoost=T.MathUtils.damp(fovBoost,sprinting?3.6:0,7,dt)
  cam.fov=+fov.value+fovBoost;cam.updateProjectionMatrix()
+ // From inside a room with its door shut, none of the corridor can be seen, so skip drawing it.
+ if(level.corridor){
+ const {x,z}=cam.position,room=Math.abs(x)>2.7&&Math.abs(x)<SPAN&&Math.abs(z)<12
+ const sealed=room&&level.doors[(z>0?0:2)+(x>0?1:0)].v===0
+ for(const o of level.corridor)o.visible=!sealed
+ // The same goes for a room's walls, from anywhere outside it.
+ level.rooms.forEach((walls,i)=>{
+ const within=Math.abs(x)>2.2&&(i%2?x>0:x<0)&&Math.abs(z)<12.2&&(i<2?z>-.2:z<.2)
+ for(const o of walls)o.visible=within||level.doors[i].v>0
+ })
+ }
  // The title artwork covers the facility, so only draw it when it can be seen.
  const lights=playing||menu.classList.contains('terminal')?draw(level.lights,time,game.view):0;count++
  if(time-start>1200){
@@ -201,5 +219,9 @@ function frame(time){
  if(playing)adapt(fps);count=0;start=time}
  requestAnimationFrame(frame)
 }
-async function init(){await R.init();load(1);pause();requestAnimationFrame(frame)}
+async function init(){
+ // A missing model should cost the player some props, not the whole game.
+ await Promise.all([R.init(),loadModels().catch(e=>console.error('Furniture models',e)),loadPlayer()])
+ load(1);pause();requestAnimationFrame(frame)
+}
 init().catch(e=>{actions.textContent=e.message;console.error(e)})

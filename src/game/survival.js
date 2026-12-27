@@ -4,24 +4,25 @@ import {annex} from '../world/sector-h.js'
 let clip=[],archive=false,night=false,decoy=null
 let downId=0,rescued=0
 import {hands,suit} from './avatar.js'
+import {player} from './player.js'
 import {mapKey,drawMap,closeMap} from '../ui/map.js'
 import {haunt,leaveFloor,outage} from './haunting.js'
 import {chamber,station,supply,cabinet} from '../world/equipment.js'
 import {run,save,mission,variant,transmit,inspect,wings,wingAt} from './shift.js'
 import {fuse} from '../engine/fuse.js'
+import {openingLocker} from '../world/models.js'
 import {net,MAX_PLAYERS} from '../net/link.js'
 import {Reflector} from 'three/examples/jsm/objects/Reflector.js'
 import {canvas,sign,steel,amber,dark} from '../engine/materials.js'
 import {cam,scene,torch,r,stir} from '../engine/render.js'
 import {sound,rustle} from '../engine/audio.js'
-const arms=hands(cam),self=suit(true),enemy=suit(),security=new T.PerspectiveCamera(76,1.6,.1,32)
+const arms=hands(cam),self=player(true),enemy=suit(),security=new T.PerspectiveCamera(76,1.6,.1,32)
 const peers=new Map(),aidPoints=Array.from({length:MAX_PLAYERS},()=>new T.Vector3())
 const peerDir=new T.Vector3(),listenerFwd=new T.Vector3(),listenerUp=new T.Vector3(),upAxis=new T.Vector3(0,1,0)
 function teammate(id){
  if(!peers.has(id)){
-  const body=suit(),beacon=new T.MeshBasicMaterial({color:0x7ef6ce,transparent:true,opacity:0})
+  const body=player(),beacon=new T.MeshBasicMaterial({color:0x7ef6ce,transparent:true,opacity:0})
   const light=new T.Mesh(new T.BoxGeometry(.12,.024,.025),beacon)
-  body.traverse(o=>{if(o.isMesh)o.castShadow=true})
   light.position.set(0,1.59,-.13);body.add(light);scene.add(body);body.visible=false
   peers.set(id,{id,body,beacon,goal:new T.Vector3(),yaw:0,talk:0,motion:null,ready:false,last:-1e4,floor:-1,down:0})
  }
@@ -64,9 +65,9 @@ security.layers.enable(2)
 enemy.scale.set(.82,1.23,.8)
 enemy.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.material=new T.MeshBasicMaterial({color:0x080507})})
 const feed=new T.WebGLRenderTarget(640,400)
-const double=suit()
+const double=player()
 scene.add(double);double.visible=false
-const reflection=suit(),mirror=new Reflector(new T.PlaneGeometry(2.3,2.42),{textureWidth:384,textureHeight:448,multisample:0,color:0xbacac9})
+const reflection=player(),mirror=new Reflector(new T.PlaneGeometry(2.3,2.42),{textureWidth:384,textureHeight:448,multisample:0,color:0xbacac9})
 mirror.position.set(-4.1,1.49,-35.66)
 mirror.camera.layers.enable(4)
 reflection.traverse(obj=>obj.layers.set(4))
@@ -81,7 +82,24 @@ const fringe=suit();scene.add(fringe);fringe.visible=false
 fringe.traverse(o=>{if(o.isMesh)o.material=enemy.children[0].children[0].material})
 const routes=new Map()
 let nextGlance=16,glance=0,glanceYaw=0
-const lockers=[]
+const lockers=[],AJAR=.14
+// Hiding is a place, not an overlay: nook is where you tuck in, tuck is the move in or out.
+let nook=null,tuck=null
+const stand=new T.Vector3(),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
+function settle(dt){
+ if(!nook)return
+ tuck.t=Math.min(1,tuck.t+dt/.8)
+ const t=tuck.t,k=T.MathUtils.smoothstep(t,0,1)
+ if(!hidden){cam.position.lerpVectors(tuck.p,cam.position.clone(),k);if(t===1)nook=null;return}
+ cam.position.lerpVectors(tuck.p,nook.p,k)
+ if(t<1){
+  cam.rotation.y=tuck.yaw+wrap(nook.yaw-tuck.yaw)*T.MathUtils.smoothstep(t,.2,1)
+  cam.rotation.x=tuck.pitch*(1-k)
+ }else{
+  cam.rotation.y=nook.yaw+T.MathUtils.clamp(wrap(cam.rotation.y-nook.yaw),-nook.look,nook.look)
+  cam.rotation.x=T.MathUtils.clamp(cam.rotation.x,-.3,.3)
+ }
+}
 let replayed=false
 const screen=new T.Mesh(new T.PlaneGeometry(1.2,.75),new T.MeshBasicMaterial({map:feed.texture,toneMapped:false}))
 const stamp=canvas(640,400,c=>c.clearRect(0,0,640,400))
@@ -115,7 +133,9 @@ comms.id='comms';comms.style.cssText='position:fixed;top:4%;left:3%;font:12px mo
 document.body.append(comms)
 const progress=new Set(),memory={},inventory=['Badge 1','Battery','Battery'],states=['WHITE','YELLOW','ORANGE','RED','BLACK']
 let level,n,clock=0,alert=0,stress=0,battery=100,power=1,eye=0,flash=false,notice='',until=0,phase=0,lean=0,pack=false,selected=0,watch=0,looked=false,hidden='',danger=0,noise=0,ended='',barricade,vent=false
-export const game={locked:false,stage:0,weight:0}
+export const game={locked:false,stage:0,weight:0,
+ // Doors open for the whole squad, not only for whoever is playing on this screen.
+ crewNear:(p,reach)=>[...peers.values()].some(q=>q.body.visible&&Math.hypot(q.body.position.x-p.x,q.body.position.z-p.z)<reach)}
 export function startShift(data){
  if(data){
  Object.assign(run,{role:data.role,missing:data.missing,tokens:data.tokens,seed:data.seed})
@@ -137,7 +157,7 @@ export function advanceHour(){
  return true
 }
 let physics,driving=false
-const mimic=suit();scene.add(mimic);mimic.visible=false
+const mimic=player();scene.add(mimic);mimic.visible=false
 const shiftOffset=Math.random()*27
 function tell(t){notice=t;until=clock+1.65}
 function mark(k){progress.add(k)}
@@ -198,7 +218,7 @@ const tasks=['Gate A','Read incident log','Containment relay','Containment relay
 export function setup(l,index,R){
  leaveFloor(!level)
  physics=R
- level=l;n=index;hidden='';watch=0;vent=false;screen.visible=false;danger=0;enemy.visible=false
+ level=l;n=index;hidden='';nook=null;watch=0;vent=false;screen.visible=false;danger=0;enemy.visible=false
  archive=driving=mimic.visible=false;decoy=null
  for(const [id,p] of aidPoints.entries())l.items.push({p,label:'Revive',radius:.52,
  disabled:()=>{const q=peers.get(id);return !q?.down||!q.body.visible||rescued===q.down},
@@ -261,37 +281,32 @@ export function setup(l,index,R){
  const it=l.items.find(o=>o.door===d)
  if(it?.label.includes('badge')){
  it.label='Swipe • L'+rank
- it.action=()=>{arms.reach();if(clearance()<rank){d.denied=performance.now()+1100;sound(103,.42);return}sound(840,.16);d.open=!d.open}
+ d.refuse=()=>{d.denied=performance.now()+1100;sound(103,.42)}
+ d.needs=()=>clearance()<rank
+ it.disabled=()=>!d.needs()
+ it.action=()=>{arms.reach();d.refuse()}
  }
  const override=()=>{d.override=!d.override;d.open=d.override}
  for(const wheel of d.wheels){
- const reader=it?.label.startsWith('Swipe')
- level.items.push({p:reader?wheel.userData.reader:wheel.position,radius:reader?.31:.22,label:it?.label??'Manual override',action:it?.action??override})
+ if(it)level.items.push({p:wheel.userData.reader,radius:.31,label:it.label,action:it.action,disabled:it.disabled})
+ level.items.push({p:wheel.position,radius:.22,label:'Manual override',action:override,disabled:()=>!!d.needs?.()})
  }
- if(d.auto)level.items.push({p:d.p,door:d,label:'Manual override',action:override,disabled:()=>d.v>.1})
+ level.items.push({p:d.p,door:d,label:'Manual override',action:override,disabled:()=>d.v>.1||!!d.needs?.()})
  }
- for(const s of [-1,1])for(const z of [-6,6]){
- const id='locker'+s+z
- const locker=new T.Group();l.root.add(locker)
- locker.position.set(s*12.7,0,z)
- locker.rotation.y=-s*Math.PI/2
- const part=(parent,x,y,z,w,h,d,m)=>{
- const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);o.position.set(x,y,z);parent.add(o)}
- part(locker,0,1.1,-.28,.98,2.2,.06,dark)
- for(const side of [-1,1]){
- part(locker,side*.47,1.1,0,.05,2.2,.6,steel)
- part(locker,0,1.1+side*1.08,0,.94,.04,.6,steel)}
- const hinge=new T.Group();hinge.position.set(-.46,0,.32);locker.add(hinge)
- part(hinge,.46,1.1,0,.91,2.16,.05,steel)
- part(hinge,.79,1.17,.062,.04,.29,.076,dark)
- for(let i=0;i<7;i++)part(hinge,.46,1.69+i*.047,.029,.55,.022,.018,dark)
- l.world.createCollider(R.ColliderDesc.cuboid(.31,1.1,.49).setTranslation(locker.position.x,1.1,z))
- const item={p:new T.Vector3(locker.position.x-s*.35,1.3,z),radius:.58,label:'Open locker',action(){
- if(item.open)hide(id)
+ l.lockers.forEach(({p,turn,front},i)=>{
+ const id='locker'+i,{group,hinge,look}=openingLocker()
+ group.position.copy(p);group.rotation.y=turn;l.root.add(group)
+ // A door left ajar is how you tell these from the locked ones.
+ hinge.rotation.y=AJAR
+ const spot={p:new T.Vector3(p.x,1.61,p.z),yaw:turn+Math.PI,look:.5}
+ const item={p:front,radius:.4,label:'Open locker',action(){
+ if(item.open)hide(id,spot)
  else{item.open=true;item.label='Hide';sound(103,.46)}
  }}
- fuse(locker);item.hinge=hinge;item.id=id;lockers.push(item);l.items.push(item)
- if(![2,3,4,6].includes(n))use(s*5.9,.55,z+3,'Hide under desk',()=>hide('desk'+s+z))
+ item.hinge=hinge;item.look=look;item.id=id;lockers.push(item);l.items.push(item)
+ })
+ for(const s of [-1,1])for(const z of [-6,6]){
+ if(![2,3,4,6].includes(n))use(s*5.9,.55,z+3,'Hide under desk',()=>hide('desk'+s+z,{p:new T.Vector3(s*6.55,.56,z+3.12),yaw:s*Math.PI/2,look:.9}))
  }
  const crate=cabinet(l.root,1.02,-4.32)
  const collider=l.world.createCollider(R.ColliderDesc.cuboid(.38,.47,.36).setTranslation(1.02,.47,-4.32))
@@ -305,15 +320,20 @@ export function setup(l,index,R){
  for(let z=-3;z<=3;z+=1.5){prop(0,1.17,z,1.64,.1,1.5,steel);for(let s of [-1,1])prop(s*.8,.56,z,.08,1.12,1.5,dark)}
  }
 }
-function hide(id){hidden=id;memory[id]=(memory[id]||0)+1;sound(83,.37)}
+function hide(id,spot){
+ if(nook)return
+ nook=spot;stand.copy(cam.position);tuck={t:0,p:cam.position.clone(),yaw:cam.rotation.y,pitch:cam.rotation.x}
+ hidden=id;memory[id]=(memory[id]||0)+1;sound(83,.37)
+}
 export function noiseAt(amount){noise=Math.min(1,noise+amount)}
 export function reach(){arms.reach(false)}
 export function intercept(){
  if(ended)return true
  if(watch){if(run.missing&&!archive&&!driving)replayed=true;watch=0;archive=driving=false;screen.visible=false;looked=true;return true}
- if(hidden){for(const item of lockers)if(item.id===hidden){item.open=false;item.label='Open locker'}
+ if(hidden){for(const item of lockers)if(item.id===hidden){item.open=false;item.label='Open locker';item.until=clock+1.1}
+ tuck={t:0,p:cam.position.clone()}
  hidden='';sound(121,.28);return true}
- return pack
+ return pack||!!nook
 }
 export function hot(k){
  if(run.black>0)return true
@@ -387,9 +407,14 @@ export function update(dt,keys,travel,low,gait){
  bag.hidden=true;status.textContent='SITE 08   /   INCIDENT REPORT'
  msg.style.cssText='position:absolute;top:37%;width:100%;text-align:center;font-size:clamp(14px,2vw,28px);line-height:2'
  msg.textContent=ended+'\n'+Math.floor(finishedAt/60)+'m '+finishedAt%60+'s   •   L'+clearance()+'   •   '+[...progress].filter(k=>k.startsWith('seal')).length+' / 7 isolated\n\n[ ENTER ]  New run';return}
+ settle(dt)
  animateChamber(dt,clock)
  level.scan?.(dt,cam,low)
- for(const item of lockers)item.hinge.rotation.y=T.MathUtils.damp(item.hinge.rotation.y,item.open&&hidden!==item.id?-1.52:0,8,dt)
+ for(const item of lockers){
+ const mine=hidden===item.id,to=mine?(tuck.t>.6?0:1.6):item.open||clock<item.until?1.6:AJAR
+ item.look(mine&&tuck.t>.8)
+ if(Math.abs(item.hinge.rotation.y-to)>.01)stir()
+ item.hinge.rotation.y=T.MathUtils.damp(item.hinge.rotation.y,to,8,dt)}
  for(const panel of panels)panel.update(dt)
  const before=game.stage
  alert+=dt*(1+noise*2)
@@ -397,8 +422,7 @@ export function update(dt,keys,travel,low,gait){
  if(before!==game.stage)sound(425,.75)
  const stage=game.stage
  if(stage>=3&&clock%6<dt)sound(560,.7,.04)
- if(clock%21<dt){for(const d of level.doors)if(!d.auto)d.open=false
- if(run.missing&&clock%42<dt)transmit(n)}
+ if(clock%21<dt){if(run.missing&&clock%42<dt)transmit(n)}
  noise=Math.max(0,noise-dt*.24)
  const route=n+'-'+Math.round(cam.position.x/4)+'-'+Math.round(cam.position.z/5)
  if(speed>.14)routes.set(route,(routes.get(route)||0)+dt)
@@ -453,7 +477,7 @@ export function update(dt,keys,travel,low,gait){
  }
  }
  }
- const sight=cam.position.clone().sub(pos);sight.y=0
+ const sight=(hidden?stand:cam.position).clone().sub(pos);sight.y=0
  const distance=sight.length()
  if(distance<.93&&(distance<.01||!level.world.castRay(new physics.Ray(rayOrigin,sight.normalize()),distance,true,physics.QueryFilterFlags.ONLY_FIXED)))finish('SIGNAL LOST  /  You were found')
  }else if((danger+=dt)>5){danger=0;enemy.visible=false}
@@ -463,7 +487,7 @@ export function update(dt,keys,travel,low,gait){
  if(clock%2<dt&&stress>.3){sound(87,.47,.04*stress);rustle(620,.55,Math.sin(clock)*.2,.022*stress);noiseAt(.1)}
  eye+=dt*(1+stress)
  if(eye>10.2)eye=0
- ui.style.background=eye>10?'black':hidden?'linear-gradient(#000 39%,transparent 41% 58%,#000 60%)':'radial-gradient(transparent 38%,rgba(65,0,0,'+stress*.65+'))'
+ ui.style.background=eye>10?'black':hidden?'radial-gradient(transparent 42%,rgba(0,0,0,.6))':'radial-gradient(transparent 38%,rgba(65,0,0,'+stress*.65+'))'
  if(flash)battery=Math.max(0,battery-dt*power*.55)
  if(night)battery=Math.max(0,battery-dt*1.25)
  if(!battery)night=false
@@ -487,7 +511,7 @@ export function update(dt,keys,travel,low,gait){
  record(dt,n,self,phase,speed,low,level.doors)
  game.weight=inventory.reduce((a,t)=>a+(t==='Battery'?.74:.08),0)
  shadow.position.lerp(self.position,run.missing&&clock%27<2?1-Math.exp(-4*dt):1);shadow.position.y=n===4&&Math.abs(self.position.z)<10?.056:.016
- shadow.rotation.y=facing
+ shadow.rotation.y=facing;self.visible=shadow.visible=!hidden
  mirror.visible=cam.position.distanceTo(mirror.position)<7&&!watch
  if(mirror.visible){
  reflection.position.copy(self.position)
@@ -527,14 +551,16 @@ export function update(dt,keys,travel,low,gait){
   const micLine=net.hasMic?(net.talking?'MIC LIVE'+(talkLevel>.12?'  ●':''):(net.openMic?'MIC MUTED  [Y]':'PTT READY  [HOLD Y]')):'MIC OFF  [INVITE PLAYERS]'
   comms.textContent=[micLine,...voiceLines].join('\n')
  }else comms.textContent=''
- game.locked=drawMap(n,level,cam,progress,states[stage],clearance())||!!(hidden||pack||watch)
+ const map=drawMap(n,level,cam,progress,states[stage],clearance())
+ game.locked=map||!!(nook||pack||watch)
+ game.peeking=!!hidden&&tuck.t===1&&!(map||pack||watch)
  bag.hidden=!pack
  if(pack)Array.from(bag.children).forEach((slot,i)=>{
  const item=inventory[i]||''
  slot.className=(selected===i?'selected ':'')+(item==='Battery'?'cell':item?'badge':'')
  slot.lastChild.textContent=item
  })
- msg.textContent=clock<until&&!game.locked?notice:''
+ msg.textContent=game.peeking?'Click to step out':clock<until&&!game.locked?notice:''
  status.textContent=pack?'L'+clearance()+'    /    '+Math.ceil(battery)+'%\n'+(progress.has('tape'+mission())?'Recording recovered':'REC  /  '+'ABCDEFG'[mission()]+' · '+wings[wingAt(mission())]):''
  if(watch){
  security.position.set(1.3,3.01,7);security.lookAt(self.position.x,1.13,self.position.z)
