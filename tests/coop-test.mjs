@@ -58,11 +58,18 @@ try{
  console.log('Same facility, movement relayed between guests')
 
  await guests[0].keyboard.down('y')
- // Player 3 hears player 2 on the second lane. The first lane is the host.
- const energy=()=>guests[1].evaluate(async()=>{
-  const all=await Promise.all(pcs[0].getTransceivers().map(async t=>[...(await t.receiver.getStats()).values()].find(r=>r.type==='inbound-rtp')?.totalAudioEnergy??0));return all})
- let level=[];for(let i=0;i<40&&!(level[1]>0);i++){await guests[1].waitForTimeout(250);level=await energy()}
- assert.ok(level[1]>0,'no relayed voice '+level);assert.equal(level[0],0);assert.equal(level[2],0)
+ // Players 1, 3 and 4 must all hear player 2, and nobody else.
+ for(const p of [host,guests[1],guests[2]]){
+  const levels=await p.evaluate(async()=>{
+   const {net}=await mod('link'),peak=[0,0,0,0]
+   for(let t=0;t<300&&(t<40||peak[1]<.1);t++){
+    peak.forEach((v,id)=>peak[id]=Math.max(v,net.remoteLevel(id)))
+    await new Promise(r=>setTimeout(r,40))
+   }
+   return peak
+  })
+  assert.ok(levels[1]>.1&&levels.every((v,id)=>id===1||v<.05),'voice levels '+levels)
+ }
  await guests[0].keyboard.up('y')
  console.log('Voice relayed on the speaker\'s own lane')
 

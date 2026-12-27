@@ -14,15 +14,15 @@ r.toneMappingExposure=1.08
 r.shadowMap.enabled=true
 r.shadowMap.type=T.PCFSoftShadowMap
 r.info.autoReset=false
-scene.fog=new T.FogExp2(0x1b191c,.028)
+scene.fog=new T.FogExp2(0x20262a,.014)
 
-// Custom underground facility IBL environment (dark concrete walls, cyan-white ceiling strips, warm accent bounce).
+// Custom underground facility IBL environment (painted walls, white ceiling strips, warm accent bounce).
 {
  const pm=new T.PMREMGenerator(r),env=new T.Scene()
- env.background=new T.Color(0x06080a)
- const ceil=new T.Mesh(new T.BoxGeometry(10,.2,16),new T.MeshBasicMaterial({color:0x0b1114}))
+ env.background=new T.Color(0x6a7276)
+ const ceil=new T.Mesh(new T.BoxGeometry(10,.2,16),new T.MeshBasicMaterial({color:0x8d9599}))
  ceil.position.y=4;env.add(ceil)
- const stripMat=new T.MeshBasicMaterial({color:0x9dd8de})
+ const stripMat=new T.MeshBasicMaterial({color:new T.Color(3,3.1,3.2)})
  for(const z of [-4,0,4]){
   const strip=new T.Mesh(new T.BoxGeometry(1.4,.1,1.6),stripMat)
   strip.position.set(0,3.85,z);env.add(strip)
@@ -30,7 +30,7 @@ scene.fog=new T.FogExp2(0x1b191c,.028)
  const warm=new T.Mesh(new T.BoxGeometry(.4,.5,1.2),new T.MeshBasicMaterial({color:0x5e3418}))
  warm.position.set(4.5,1.4,-2);env.add(warm)
  scene.environment=pm.fromScene(env,.04).texture
- scene.environmentIntensity=.22
+ scene.environmentIntensity=.2
  pm.dispose()
 }
 
@@ -94,7 +94,7 @@ const dustMat=new T.PointsMaterial({map:moteTex,size:.028,transparent:true,opaci
 const dust=new T.Points(dustGeo,dustMat)
 dust.frustumCulled=false;scene.add(dust)
 
-const pool=Array.from({length:9},()=>new T.PointLight(0xffffff,0,7.5,1.6))
+const pool=Array.from({length:9},()=>new T.PointLight(0xffffff,0,11,1.6))
 scene.add(...pool)
 
 const mirror=new Reflector(new T.PlaneGeometry(4.6,23.6),{textureWidth:640,textureHeight:360,multisample:0,color:0x9eb8c4})
@@ -168,7 +168,7 @@ export function draw(lights,time,view=cam){
  const dt=lastDraw?Math.min(.05,(time-lastDraw)*.001):.016
  lastDraw=time
  lights.sort((a,b)=>a.p.distanceToSquared(view.position)-b.p.distanceToSquared(view.position))
- pool.forEach((l,i)=>{const a=lights[i];l.position.copy(a.p);l.color.setHex(a.color);l.intensity=i>=5+q||a.off?0:a.power*(a.p.z===-3&&Math.sin(time*.009)>.96?.54:1)})
+ pool.forEach((l,i)=>{const a=lights[i];l.position.copy(a.p);l.color.setHex(a.color);l.intensity=i>=6+q||a.off?0:a.power*(a.p.z===-3&&Math.sin(time*.009)>.96?.54:1)})
 
  beam.visible=torch.visible&&q>0
  if(beam.visible){

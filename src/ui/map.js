@@ -1,4 +1,4 @@
-import {names,layouts} from '../world/world.js'
+import {names,layouts,SPAN} from '../world/world.js'
 import {wings,variant,wingAt} from '../game/shift.js'
 const sheet=document.createElement('canvas')
 sheet.width=1800;sheet.height=1160
@@ -57,7 +57,7 @@ export function drawMap(n,level,cam,progress,state,rank){
  }
  const annex=live&&cam.position.z< -12
  label(annex?'N  /  LIFT':'N  /  ANNEX → LIFT',467,81,yellow,14,'center')
- const X=x=>467+x*(annex?11:18),Y=z=>305+(z+(annex?24:0))*18
+ const X=x=>467+x*(annex?11:14),Y=z=>305+(z+(annex?24:0))*18
  if(live&&cam.position.z< -36){
  box(315,87,304,436,dim)
  box(317,89,300,432,'#263a40')
@@ -82,24 +82,24 @@ export function drawMap(n,level,cam,progress,state,rank){
  box(450,517,34,8,mint)
  label('SOUTH  /  MAIN WING',467,549,mint,13,'center')
  }else{
- box(X(-10)-2,Y(-12)-2,364,436,dim)
- box(X(-10),Y(-12),360,432,'#203037')
- box(X(-1.8),Y(-12),65,432,'#35474f')
+ box(X(-SPAN)-2,Y(-12)-2,SPAN*28+4,436,dim)
+ box(X(-SPAN),Y(-12),SPAN*28,432,'#203037')
+ box(X(-1.8),Y(-12),50,432,'#35474f')
  for(const s of [-1,1]){
  box(X(1.8*s)-2,Y(-12),4,432,dim)
- box(X(s<0?-10:1.8),303,148,4,dim)
+ box(X(s<0?-SPAN:1.8),303,(SPAN-1.8)*14,4,dim)
  }
  layouts[floor].split(' ').forEach((name,i)=>{
  const s=i%2?1:-1,z=i<2?6:-6
  const d=level.doors[i]
  const color=!live?dim:d.blocked?red:d.v>.7?mint:yellow
  box(X(1.8*s)-4,Y(z)-18,8,36,color)
- label(name,X(s*5.92),Y(z),white,13,'center')
- label(live?(d.blocked?'BLOCKED':d.v>.7?'OPEN':'SHUT'):'',X(s*5.92),Y(z)+21,color,11,'center')
+ label(name,X(s*7.9),Y(z),white,13,'center')
+ label(live?(d.blocked?'BLOCKED':d.v>.7?'OPEN':'SHUT'):'',X(s*7.9),Y(z)+21,color,11,'center')
  })
- if(floor===4)box(X(-.8),Y(-3.8),29,137,'#5284a8')
- box(X(-1.2),Y(-12),44,8,yellow)
- box(X(-.45),Y(11.45),16,10,red)
+ if(floor===4)box(X(-.8),Y(-3.8),22,137,'#5284a8')
+ box(X(-1.2),Y(-12),34,8,yellow)
+ box(X(-.45),Y(11.45),13,10,red)
  label('CCTV',409,514,dim,12,'center')
  if(floor===5)label('ARCHIVE',544,514,yellow,12,'center')
  label(['GATE A','INCIDENT LOG','RELAY C','RELAY D','BREAKER','RESCUE BEACON','GATE B'][floor],467,549,red,14,'center')

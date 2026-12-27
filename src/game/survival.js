@@ -270,7 +270,7 @@ export function setup(l,index,R){
  for(const s of [-1,1])for(const z of [-6,6]){
  const id='locker'+s+z
  const locker=new T.Group();l.root.add(locker)
- locker.position.set(s*(n===1||n===2?7.24:8.28),0,z)
+ locker.position.set(s*12.7,0,z)
  locker.rotation.y=-s*Math.PI/2
  const part=(parent,x,y,z,w,h,d,m)=>{
  const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);o.position.set(x,y,z);parent.add(o)}
@@ -575,12 +575,12 @@ export function lighting(){
  for(const l of level.lights){
  l.base??=l.power
  l.power=l.base*(l.p.x>30?.61:game.stage===4?0:game.stage>=2&&l.p.z>cam.position.z+1?.05:game.stage===3?.42:1)*(l.room===undefined?outage(l.p.z):1)
- if(l.room===undefined)level.strips.get(l.p.z)?.color.setHex(game.stage===3||n===3?0xff2020:0xdfffff).multiplyScalar(l.power/l.base)
+ if(l.room===undefined)level.strips.get(l.p.z)?.color.setHex(game.stage===3?0xff2020:0xdfffff).multiplyScalar(l.power/l.base)
  if(game.stage===3)l.color=0xff2820;else if(l.color===0xff2820)l.color=0xfff5f2
  }
- scene.environmentIntensity=night?.52:game.stage===4?.012:.22*Math.max(.24,outage(cam.position.z))
+ scene.environmentIntensity=night?.7:game.stage===4?.012:.2*Math.max(.24,outage(cam.position.z))
  if(scene.fog){
-  scene.fog.color.setHex(night?0x111a14:game.stage===3?0x260909:n===3?0x240b0b:n===6&&cam.position.z<-36?0x38424b:n===4?0x121b1d:0x1b191c)
-  scene.fog.density=game.stage===4?.042:n===6&&cam.position.z<-36?.02:night?.018:.028
+  scene.fog.color.setHex(night?0x111a14:game.stage===3?0x260909:n===6&&cam.position.z<-36?0x38424b:0x20262a)
+  scene.fog.density=game.stage===4?.042:n===6&&cam.position.z<-36?.02:.014
  }
 }
