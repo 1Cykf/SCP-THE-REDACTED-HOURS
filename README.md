@@ -57,6 +57,8 @@ Move with WASD, look with the mouse, and click or press R to interact. A few wei
 
 "[Prisoner Hostage Low Poly Character](https://sketchfab.com/3d-models/prisoner-hostage-low-poly-character-dae7e2ff73cd4ece8d7655d1f4fcbb1b)" by [00amza](https://sketchfab.com/00amza), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Lit by the game and animated in code.
 
+"[SCP-106](https://sketchfab.com/3d-models/scp-106-21296abb0a224acea2bce6cdd6005289)" by [ThatJamGuy](https://sketchfab.com/EComputer), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Smaller textures, less gloss.
+
 "[Sci Fi Laboratory Modular Kit](https://sketchfab.com/3d-models/sci-fi-laboratory-modular-kit-33c27a8fc596424c905fa7e23ec56252)" by [ChickenHatMan](https://sketchfab.com/ChickenHatMan), licensed under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): **non-commercial use only**. Three pieces used, merged, with smaller textures.
 
 ## License
