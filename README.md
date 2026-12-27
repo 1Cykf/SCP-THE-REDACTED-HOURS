@@ -8,7 +8,19 @@ Created by **Sohan Roat** and **Cykf (Saksham Panwar)**.
 
 ## Getting Started
 
-Run `npm ci` and `npm run dev`, then open the local URL printed by Vite. Use `npm run build` to create a production build in `dist/`.
+Use either [Bun](https://bun.com) or npm, then open the local URL printed by Vite.
+
+| | Bun | npm |
+|---|---|---|
+| Install | `bun install --frozen-lockfile` | `npm ci` |
+| Run the game | `bun run dev` | `npm run dev` |
+| Production build in `dist/` | `bun run build` | `npm run build` |
+
+Both lockfiles are committed. When you change dependencies, update both `bun.lock` and `package-lock.json`.
+
+## Co-op
+
+Co-op is the only mode, for one to four players. Choose **Start co-op** to begin alone or together. Use **Invite players** from the menu, or from pause during a shift, and make a new invite for each guest. Everyone connects through the host, so the session ends if the host leaves.
 
 ## Project Structure
 

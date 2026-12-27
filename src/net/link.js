@@ -1,9 +1,11 @@
 import {run} from '../game/shift.js'
 const VOICE_KEY='site08.voice'
+export const MAX_PLAYERS=4
 const panel=document.createElement('dialog')
 panel.id='squad'
-panel.innerHTML=`<form method="dialog"><button>×</button></form><h2>Private link</h2>
-<p>Host creates an invite. Share it privately. The guest pastes the invite and creates a reply. The host pastes that reply and connects. Invites may contain network addresses.</p>
+panel.innerHTML=`<form method="dialog"><button>×</button></form><h2>Invite players</h2>
+<p>Co-op is for one to ${MAX_PLAYERS} players. Start alone and invite others whenever you like, including mid-shift.</p>
+<p>Host creates an invite and shares it privately. The guest pastes it and creates a reply. The host pastes that reply and connects. Make a new invite for each guest. Invites may contain network addresses.</p>
 <button id="offer">Create invite</button>
 <textarea aria-label="Incoming signal" placeholder="Paste invite or reply"></textarea>
 <button id="answer">Create reply</button> <button id="accept">Connect</button>
@@ -14,20 +16,19 @@ panel.innerHTML=`<form method="dialog"><button>×</button></form><h2>Private lin
 <output id="linkStatus">Offline</output>`
 document.body.append(panel)
 const open=document.createElement('button')
-open.textContent='Co-op';open.onclick=()=>panel.showModal()
-document.querySelector('nav').append(open)
+open.textContent='Invite players';open.onclick=()=>panel.showModal()
+document.querySelector('nav').prepend(open)
 const [input,out]=panel.querySelectorAll('textarea'),status=panel.querySelector('#linkStatus')
 const voiceBtn=panel.querySelector('#voice'),modeBtn=panel.querySelector('#micMode')
 const volInput=panel.querySelector('#voiceVol'),volVal=panel.querySelector('#voiceVolVal')
 
-const sink=new Audio()
-sink.autoplay=true;sink.playsInline=true
-
-let pc,link,mic,sendAudio,receive
-let ctx,remoteStream,remoteSource,filter,panner,gain,remoteAnalyser,remoteBins
+// The host is player 0 and links to each guest, relaying movement and voice between them.
+const ids=Array.from({length:MAX_PLAYERS},(_,i)=>i)
+const lanes=guest=>ids.filter(i=>i!==guest)
+const conns=new Map(),voices=new Map()
+let self=0,pending=null,squad=1,mic,receive,departed,ctx
 let micStream,micCtx,micSource,micAnalyser,micBins
 let openMic=false,pttHeld=false,latchedMic=false,voiceVol=1
-const audioStats={distance:100,occluded:false,gain:0,freq:18000}
 
 try{
  const saved=JSON.parse(localStorage.getItem(VOICE_KEY)||'{}')
@@ -46,43 +47,37 @@ modeBtn.onclick=()=>{
  syncMic();savePrefs()
 }
 
-function ensureAudio(){
- const AC=window.AudioContext||window.webkitAudioContext
- if(!AC)return null
- if(!ctx){
-  ctx=new AC()
-  filter=ctx.createBiquadFilter()
-  filter.type='lowpass';filter.frequency.value=18000;filter.Q.value=.85
-  panner=ctx.createPanner()
-  panner.panningModel='HRTF'
-  panner.distanceModel='inverse'
-  panner.refDistance=1.6
-  panner.maxDistance=24
-  panner.rolloffFactor=1.35
-  gain=ctx.createGain()
-  gain.gain.value=0
-  remoteAnalyser=ctx.createAnalyser()
-  remoteAnalyser.fftSize=256
-  remoteBins=new Uint8Array(remoteAnalyser.fftSize)
-  filter.connect(panner).connect(gain).connect(ctx.destination)
- }
- return ctx
-}
 function resumeAudio(){
- if(ctx&&ctx.state==='suspended')ctx.resume().then(()=>{if(remoteSource)sink.muted=true}).catch(()=>{})
- if(remoteStream&&sink.paused)sink.play().catch(()=>{})
+ if(ctx?.state==='suspended')ctx.resume().catch(()=>{})
+ for(const v of voices.values())if(v.sink.paused)v.sink.play().catch(()=>{})
 }
-function attachRemote(stream){
- remoteStream=stream
- sink.srcObject=stream
- sink.muted=!!ensureAudio()
- sink.play().catch(()=>{})
- if(!ctx)return
- remoteSource?.disconnect()
- remoteSource=ctx.createMediaStreamSource(stream)
- remoteSource.connect(filter)
- remoteSource.connect(remoteAnalyser)
+function addVoice(id,track){
+ dropVoice(id)
+ const stream=new MediaStream([track]),sink=new Audio(),v={sink}
+ sink.autoplay=true;sink.playsInline=true;sink.srcObject=stream;sink.volume=0
+ voices.set(id,v)
+ const AC=window.AudioContext||window.webkitAudioContext
+ if(AC){
+  ctx??=new AC()
+  sink.muted=true
+  v.source=ctx.createMediaStreamSource(stream)
+  v.filter=ctx.createBiquadFilter()
+  v.filter.type='lowpass';v.filter.frequency.value=18000;v.filter.Q.value=.85
+  v.panner=new PannerNode(ctx,{panningModel:'HRTF',distanceModel:'inverse',refDistance:1.6,maxDistance:24,rolloffFactor:1.35})
+  v.gain=ctx.createGain();v.gain.gain.value=0
+  v.analyser=ctx.createAnalyser();v.analyser.fftSize=256
+  v.bins=new Uint8Array(v.analyser.fftSize)
+  v.source.connect(v.filter).connect(v.panner).connect(v.gain).connect(ctx.destination)
+  v.source.connect(v.analyser)
+ }
  resumeAudio()
+}
+function dropVoice(id){
+ const v=voices.get(id)
+ if(!v)return
+ voices.delete(id)
+ v.source?.disconnect();v.gain?.disconnect()
+ v.sink.pause();v.sink.srcObject=null
 }
 function rms(analyser,bins){
  if(!analyser||!bins)return 0
@@ -105,45 +100,96 @@ function stopMic(){
  micCtx?.close().catch(()=>{});micCtx=null
  voiceBtn.textContent='Enable mic'
 }
+const opened=()=>[...conns.values()].filter(c=>c.link?.readyState==='open')
+function showSquad(){
+ open.textContent=net.online?'Linked '+squad+'/'+MAX_PLAYERS:'Invite players'
+ status.value=net.online?'Connected  ·  '+squad+' of '+MAX_PLAYERS+' players':'Offline'
+}
+function post(conn,text){if(conn.link.bufferedAmount<64000)conn.link.send(text)}
+function shareRoster(){
+ const present=opened()
+ squad=present.length+1
+ const text=JSON.stringify({roster:[0,...present.map(c=>c.id)]})
+ for(const c of present)post(c,text)
+ showSquad()
+}
+function drop(conn){
+ if(conns.get(conn.id)!==conn)return
+ conns.delete(conn.id)
+ if(pending===conn)pending=null
+ conn.link?.close();conn.pc.close()
+ if(self){
+  // Everything arrives through the host, so losing it ends the whole session.
+  for(const id of lanes(self)){dropVoice(id);departed?.(id)}
+  self=0;squad=1;showSquad()
+ }else{
+  dropVoice(conn.id);departed?.(conn.id)
+  for(const c of conns.values())c.senders[lanes(c.id).indexOf(conn.id)]?.replaceTrack(null).catch(()=>{})
+  shareRoster()
+ }
+ if(!net.online)mute()
+}
 function leave(){
  stopMic()
- link?.close();pc?.close();pc=null;link=null;sendAudio=null
- remoteSource?.disconnect();remoteSource=null;remoteStream=null
- sink.srcObject=null
- if(gain&&ctx)gain.gain.setTargetAtTime(0,ctx.currentTime,.02)
- Object.assign(audioStats,{distance:100,occluded:false,gain:0,freq:18000})
- out.value=input.value='';status.value='Offline';open.textContent='Co-op'
+ for(const conn of [...conns.values()])drop(conn)
+ out.value=input.value='';showSquad()
 }
-function create(){
- pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]})
+function create(id){
+ const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}],bundlePolicy:'max-bundle'})
+ const conn={id,pc,senders:[],link:null,voice:null}
+ conns.set(id,conn)
  pc.ontrack=e=>{
-  const stream=e.streams?.[0]||new MediaStream([e.track])
-  attachRemote(stream)
+  const lane=pc.getTransceivers().indexOf(e.transceiver)
+  if(self)addVoice(lanes(self)[lane],e.track)
+  else if(lane===0){
+   conn.voice=e.track;addVoice(id,e.track)
+   for(const other of conns.values())if(other!==conn){
+    other.senders[lanes(other.id).indexOf(id)]?.replaceTrack(e.track).catch(()=>{})
+    if(other.voice)conn.senders[lanes(id).indexOf(other.id)]?.replaceTrack(other.voice).catch(()=>{})
+   }
+  }
  }
- pc.ondatachannel=e=>attach(e.channel)
- pc.onconnectionstatechange=()=>{if(pc)status.value=pc.connectionState}
+ pc.ondatachannel=e=>attach(conn,e.channel)
+ pc.onconnectionstatechange=()=>{
+  if(pc.connectionState==='failed'){drop(conn);status.value='Connection failed'}
+  else if(!net.online)status.value=pc.connectionState
+ }
+ return conn
 }
-function attach(channel){
- link=channel
- channel.onopen=()=>{
-  status.value='Connected';open.textContent='Linked'
-  if(mic&&sendAudio)sendAudio.replaceTrack(mic).catch(()=>{})
- }
- channel.onclose=()=>{open.textContent='Co-op';status.value='Disconnected';mute()}
+function validPacket(d){
+ return Number.isInteger(d.n)&&d.n>=0&&d.n<=6&&
+  Array.isArray(d.p)&&d.p.length===3&&[...d.p,d.y,d.phase,d.speed,d.low,d.side,d.forward].every(Number.isFinite)&&
+  (d.talk===undefined||Number.isFinite(d.talk)&&d.talk>=0&&d.talk<=1)&&
+  Array.isArray(d.flags)&&d.flags.every(k=>typeof k==='string'&&k.length<18)
+}
+function attach(conn,channel){
+ conn.link=channel
+ channel.onopen=()=>{if(self)showSquad();else shareRoster()}
+ channel.onclose=()=>drop(conn)
  channel.onmessage=e=>{
   if(typeof e.data!=='string'||e.data.length>4096)return
   try{
    const d=JSON.parse(e.data)
-   if(!Number.isInteger(d.n)||d.n<0||d.n>6)return
-   if(!Array.isArray(d.p)||d.p.length!==3||![...d.p,d.n,d.y,d.phase,d.speed,d.low,d.side,d.forward].every(Number.isFinite))return
-   if(d.talk!==undefined&&(!Number.isFinite(d.talk)||d.talk<0||d.talk>1))return
-   if(!Array.isArray(d.flags)||!d.flags.every(k=>typeof k==='string'&&k.length<18))return
+   if(self&&Array.isArray(d.roster)){
+    if(!d.roster.every(id=>ids.includes(id)))return
+    squad=d.roster.length
+    for(const id of lanes(self))if(!d.roster.includes(id))departed?.(id)
+    showSquad();return
+   }
+   if(!validPacket(d))return
+   if(self){if(!lanes(self).includes(d.id))return}
+   else{
+    // Stamp the sender here so a guest cannot pose as someone else.
+    d.id=conn.id
+    const text=JSON.stringify(d)
+    for(const other of opened())if(other!==conn)post(other,text)
+   }
    receive?.(d)
   }catch{}
  }
 }
-async function exportSignal(){
- const conn=pc
+async function exportSignal(link,key){
+ const conn=link.pc
  status.value='Gathering…'
  await conn.setLocalDescription()
  if(conn.iceGatheringState!=='complete'){
@@ -158,25 +204,42 @@ async function exportSignal(){
    }
   })
  }
- out.value=JSON.stringify({sdp:conn.localDescription,seed:run.seed});status.value='Ready to share'
+ if(conns.get(link.id)!==link)return
+ out.value=JSON.stringify({sdp:conn.localDescription,seed:run.seed,slot:link.id,key});status.value='Ready to share'
 }
 function bind(id,fn){panel.querySelector('#'+id).onclick=async()=>{resumeAudio();try{await fn()}catch(e){status.value=e.message}}}
 bind('offer',async()=>{
- leave();create();sendAudio=pc.addTransceiver('audio',{direction:'sendrecv'}).sender
- attach(pc.createDataChannel('team'));await exportSignal()
+ if(self)throw Error('Only the host can invite. Leave first to host.')
+ if(pending)drop(pending)
+ const slot=lanes(0).find(id=>!conns.has(id))
+ if(!slot)throw Error('Squad is full. '+MAX_PLAYERS+' players maximum.')
+ out.value=input.value=''
+ const conn=pending=create(slot)
+ conn.key=crypto.getRandomValues(new Uint32Array(1))[0]
+ conn.senders=lanes(slot).map(()=>conn.pc.addTransceiver('audio',{direction:'sendrecv'}).sender)
+ if(mic)conn.senders[0].replaceTrack(mic).catch(()=>{})
+ attach(conn,conn.pc.createDataChannel('team'));await exportSignal(conn,conn.key)
 })
 bind('answer',async()=>{
  const data=JSON.parse(input.value)
- if(data.sdp.type!=='offer'||!Number.isInteger(data.seed))throw Error('Invalid invite')
- leave();create();await pc.setRemoteDescription(data.sdp)
- const trans=pc.getTransceivers()[0];trans.direction='sendrecv';sendAudio=trans.sender
- run.seed=data.seed
- await exportSignal()
+ if(data.sdp?.type!=='offer'||!Number.isInteger(data.seed)||!lanes(0).includes(data.slot))throw Error('Invalid invite')
+ if(net.online)throw Error('Leave your current squad first')
+ leave();self=data.slot
+ const conn=create(self)
+ try{
+  await conn.pc.setRemoteDescription(data.sdp)
+  conn.senders=conn.pc.getTransceivers().map(t=>{t.direction='sendrecv';return t.sender})
+  run.seed=data.seed
+  await exportSignal(conn,data.key)
+ }catch(e){drop(conn);throw e}
 })
 bind('accept',async()=>{
  const data=JSON.parse(input.value)
- if(!pc||data.sdp.type!=='answer')throw Error('Create an invite first')
- await pc.setRemoteDescription(data.sdp)
+ if(!pending||data.sdp?.type!=='answer')throw Error('Create an invite first')
+ if(data.key!==pending.key)throw Error('That reply is for a different invite')
+ const conn=pending
+ await conn.pc.setRemoteDescription(data.sdp)
+ pending=null
 })
 bind('copyLink',()=>navigator.clipboard.writeText(out.value))
 bind('hang',leave)
@@ -185,7 +248,7 @@ bind('voice',async()=>{
  if(!navigator.mediaDevices?.getUserMedia)throw Error('Microphone unsupported')
  micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})
  mic=micStream.getAudioTracks()[0];mute()
- if(sendAudio)await sendAudio.replaceTrack(mic)
+ await Promise.all([...conns.values()].map(c=>c.senders[0]?.replaceTrack(mic)))
  const AC=window.AudioContext||window.webkitAudioContext
  if(AC){
   micCtx=new AC()
@@ -210,58 +273,39 @@ window.addEventListener('blur',mute)
 document.addEventListener('pointerlockchange',()=>{mute();resumeAudio()})
 
 export const net={
- get online(){return link?.readyState==='open'},
+ get paired(){return conns.size>0},
+ get online(){return opened().length>0},
  get hasMic(){return Boolean(mic)},
  get talking(){return Boolean(mic?.enabled&&net.online&&document.pointerLockElement)},
  get openMic(){return openMic},
- get stats(){return {...audioStats,talking:net.talking,remoteLevel:net.remoteLevel()}},
  micLevel(){return net.talking?rms(micAnalyser,micBins):0},
- remoteLevel(){return ctx?.state==='running'?rms(remoteAnalyser,remoteBins):0},
- send(data){if(net.online&&link.bufferedAmount<64000)link.send(JSON.stringify(data))},
- listen(fn){receive=fn},
- distance(d){
-  const active=net.online&&d<20
-  const att=active?Math.pow(Math.max(0,1-d/20),1.55)*voiceVol:0
-  Object.assign(audioStats,{distance:d,occluded:false,gain:att,freq:18000})
-  if(ctx&&gain&&ctx.state==='running'){
-   sink.muted=true
-   gain.gain.setTargetAtTime(att,ctx.currentTime,.035)
-  }else{
-   sink.muted=false
-   sink.volume=Math.min(1,att)
-  }
+ remoteLevel(id){
+  const v=voices.get(id)
+  return ctx?.state==='running'?rms(v?.analyser,v?.bins):0
  },
- spatial(listenerPos,forward,up,speakerPos,sameFloor,occluded=false){
-  if(!net.online||!sameFloor){net.distance(100);return}
-  const dx=speakerPos.x-listenerPos.x,dy=speakerPos.y-listenerPos.y,dz=speakerPos.z-listenerPos.z
-  const d=Math.hypot(dx,dy,dz)
-  const att=d>=20?0:Math.pow(Math.max(0,1-d/20),1.55)*(occluded?.52:1)*voiceVol
-  const freq=occluded?560:18000
-  Object.assign(audioStats,{distance:d,occluded,gain:att,freq})
-  if(ctx&&gain&&panner&&filter&&ctx.state==='running'){
-   sink.muted=true
-   const t=ctx.currentTime,L=ctx.listener
-   if('positionX' in L){
-    L.positionX.setTargetAtTime(listenerPos.x,t,.02)
-    L.positionY.setTargetAtTime(listenerPos.y,t,.02)
-    L.positionZ.setTargetAtTime(listenerPos.z,t,.02)
-    L.forwardX.setTargetAtTime(forward.x,t,.02)
-    L.forwardY.setTargetAtTime(forward.y,t,.02)
-    L.forwardZ.setTargetAtTime(forward.z,t,.02)
-    L.upX.setTargetAtTime(up.x,t,.02)
-    L.upY.setTargetAtTime(up.y,t,.02)
-    L.upZ.setTargetAtTime(up.z,t,.02)
-   }else L.setPosition(listenerPos.x,listenerPos.y,listenerPos.z),L.setOrientation(forward.x,forward.y,forward.z,up.x,up.y,up.z)
-   if('positionX' in panner){
-    panner.positionX.setTargetAtTime(speakerPos.x,t,.02)
-    panner.positionY.setTargetAtTime(speakerPos.y,t,.02)
-    panner.positionZ.setTargetAtTime(speakerPos.z,t,.02)
-   }else panner.setPosition(speakerPos.x,speakerPos.y,speakerPos.z)
-   filter.frequency.setTargetAtTime(freq,t,.04)
-   gain.gain.setTargetAtTime(att,t,.035)
-  }else{
-   sink.muted=false
-   sink.volume=Math.min(1,att)
-  }
+ send(data){
+  const text=JSON.stringify({...data,id:self})
+  for(const conn of opened())post(conn,text)
+ },
+ listen(fn){receive=fn},
+ onLeave(fn){departed=fn},
+ hearFrom(pos,forward,up){
+  if(ctx?.state!=='running')return
+  const t=ctx.currentTime,L=ctx.listener
+  if('positionX' in L)for(const [k,v] of [['position',pos],['forward',forward],['up',up]])
+   for(const axis of 'XYZ')L[k+axis].setTargetAtTime(v[axis.toLowerCase()],t,.02)
+  else L.setPosition(pos.x,pos.y,pos.z),L.setOrientation(forward.x,forward.y,forward.z,up.x,up.y,up.z)
+ },
+ // Leave out the position to silence a player who is away or on another floor.
+ voice(id,pos,distance=100,occluded=false){
+  const v=voices.get(id)
+  if(!v)return
+  const level=pos&&distance<20?Math.pow(1-distance/20,1.55)*(occluded?.52:1)*voiceVol:0
+  if(ctx?.state!=='running'){v.sink.muted=false;v.sink.volume=Math.min(1,level);return}
+  v.sink.muted=true
+  const t=ctx.currentTime
+  if(pos)for(const axis of 'XYZ')v.panner['position'+axis].setTargetAtTime(pos[axis.toLowerCase()],t,.02)
+  v.filter.frequency.setTargetAtTime(occluded?560:18000,t,.04)
+  v.gain.gain.setTargetAtTime(level,t,.035)
  }
 }

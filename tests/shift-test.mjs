@@ -13,7 +13,7 @@ try{
  await page.goto('http://localhost:5173')
  await page.waitForSelector('#actions button',{timeout:60000})
  await page.selectOption('#quality','Low',{force:true})
- await page.getByText('Co-op',{exact:true}).click()
+ await page.getByRole('button',{name:'Invite players'}).click()
  }))
  await p.click('#offer')
  async function signal(a,d){

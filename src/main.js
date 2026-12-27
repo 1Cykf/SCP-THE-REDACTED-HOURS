@@ -3,10 +3,11 @@ import R from '@dimforge/rapier3d-compat'
 import {build,names} from './world/world.js'
 import {cam,scene,torch,r,draw,adapt} from './engine/render.js'
 import {audio,sound,footstep} from './engine/audio.js'
-import {setup,update,hot,game,intercept,pauseUI,lighting,noiseAt,reach,advanceHour,startShift,spectatorFloor} from './game/survival.js'
+import {setup,update,hot,game,intercept,pauseUI,lighting,noiseAt,reach,advanceHour,startShift} from './game/survival.js'
 import {aim,begin,cancel,clearFocus} from './engine/interaction.js'
 import {lamp,red,amber} from './engine/materials.js'
 import {run,checkpoint,roles,wingAt,wings} from './game/shift.js'
+import {net} from './net/link.js'
 import {createBackdrop} from './ui/backdrop.js'
 const renderBackdrop=createBackdrop(menu)
 let level,player,body,controller,n,playing=false,debug=false,modal=false,skipMove=false,started=false
@@ -55,14 +56,16 @@ function enter(){
 }
 function pause(){
  menu.classList.remove('terminal')
- actions.replaceChildren();button(started?'Resume':'Enter facility',()=>{
- if(!started){startShift();if(level.seed!==run.seed)load(1)}
+ actions.replaceChildren();button(started?'Resume':'Start co-op',()=>{
+ if(!started)startShift()
+ // Accepting an invite adopts the host's seed, even partway through a shift.
+ if(level.seed!==run.seed)load(started?n:1)
  enter()
  })
  if(!started){
  button(roles[run.role],e=>{run.role=(run.role+1)%3;e.currentTarget.textContent=roles[run.role]})
  const data=checkpoint()
- if(data)button('Continue',()=>{startShift(data);load(data.n);enter()})
+ if(data)button('Continue',()=>{startShift(net.paired?{...data,seed:run.seed}:data);load(data.n);enter()})
  }
  try{records.textContent=JSON.parse(localStorage.getItem('site08.endings')||'[]').length+' / 7 ENDINGS RECOVERED'}catch{}
 }
@@ -173,7 +176,6 @@ function frame(time){
  }
  r.domElement.style.opacity=1
  if(playing){
- if(spectatorFloor()!==n)load(spectatorFloor())
  if(advanceHour())load(n===2?1:2,true)
  acc+=dt
  while(acc>=1/60){step();acc-=1/60}
