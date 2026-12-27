@@ -10,6 +10,7 @@ import {UnrealBloomPass} from 'three/examples/jsm/postprocessing/UnrealBloomPass
 export const scene=new T.Scene(),cam=new T.PerspectiveCamera(74,1,.04,42),r=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance'})
 document.body.append(r.domElement)
 // AgX rolls bright lights off gently, the way a camera does.
+r.localClippingEnabled=true
 r.toneMapping=T.AgXToneMapping
 r.toneMappingExposure=1.3
 r.shadowMap.enabled=true
@@ -95,7 +96,7 @@ const dustMat=new T.PointsMaterial({map:moteTex,size:.028,transparent:true,opaci
 const dust=new T.Points(dustGeo,dustMat)
 dust.frustumCulled=false;scene.add(dust)
 
-const pool=Array.from({length:6},()=>new T.PointLight(0xffffff,0,11,1.6))
+const pool=Array.from({length:6},()=>new T.PointLight(0xffffff,0,14,1.5))
 scene.add(...pool)
 
 // The two closest ceiling lights also shine down through a shadow-casting cone.
@@ -207,7 +208,7 @@ export function draw(lights,time,view=cam){
  lastDraw=time
  // Light the space the viewer is in before anything behind a wall.
  const here=chamberAt(view.position)
- for(const a of lights)a.rank=a.p.distanceTo(view.position)+(chamberAt(a.p)===here?0:7)
+ for(const a of lights)a.rank=a.p.distanceTo(view.position)+(chamberAt(a.p)===here?0:10.5)
  lights.sort((a,b)=>a.rank-b.rank)
  pool.forEach((l,i)=>{const a=lights[i];l.position.copy(a.p);l.color.setHex(a.color);l.intensity=brightness(a,time)*(1-.68*keys.reduce((m,k)=>k.light===a?k.mix:m,0))})
  castKeys(lights,time,dt)

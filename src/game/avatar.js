@@ -186,6 +186,7 @@ const badgeTex=canvas(256,160,c=>{
 badgeTex.colorSpace=T.SRGBColorSpace;badgeTex.anisotropy=4
 
 const fabric=new T.MeshStandardMaterial({map:jacketTex,bumpMap:weave,bumpScale:.0022,roughness:.88,envMapIntensity:.72})
+const sleeveCloth=new T.MeshStandardMaterial({color:0xb4430c,bumpMap:weave,bumpScale:.0024,roughness:.9,envMapIntensity:.7})
 const shirt=new T.MeshStandardMaterial({color:0x24282b,bumpMap:weave,bumpScale:.0016,roughness:.9,envMapIntensity:.65})
 const rubber=new T.MeshStandardMaterial({map:leatherTex,bumpMap:weave,bumpScale:.002,roughness:.48,metalness:.06,envMapIntensity:.85})
 const pad=new T.MeshStandardMaterial({color:0x2f3134,bumpMap:weave,bumpScale:.0018,roughness:.66,metalness:.18,envMapIntensity:.8})
@@ -287,6 +288,37 @@ function buildHead(parent){
 }
 
 const upLeg=new T.Vector3(0,-1,0)
+// The walk cycle: moves a torso and two sets of limbs. Shared by the suit and the player model.
+export function gait(torso,legs){
+ const axis=new T.Vector3(),bend=new T.Vector3(),bone=new T.Vector3()
+ return (phase,speed,low,side=0,forward=1,down=0)=>{
+  const weight=Math.min(1,speed*2.25),run=T.MathUtils.smoothstep(speed,.58,1)
+  const sway=Math.sin(phase)*weight*.031
+  const hip=.904-low*.338-weight*(.023+.04*run+.025*Math.cos(phase*2))
+  torso.position.set(sway,hip,low*.08)
+  torso.rotation.set(-low*.39-run*.19,.105*weight*Math.cos(phase),-sway)
+  for(const {thigh,shin,foot,s,upperArm,forearm} of legs){
+   const t=(phase/Math.PI+(s>0?1:0))%2
+   const swing=Math.max(0,t-1)
+   const reach=(t<1?.5-t:T.MathUtils.smoothstep(swing,0,1)-.5)*weight*(.59+run*.21-low*.21)
+   const lift=Math.sin(swing*Math.PI)*weight
+   const armSwing=s*Math.cos(phase)*weight*(.42+run*.34)
+   upperArm.rotation.set(armSwing+.12,0,-s*.08)
+   forearm.rotation.set(-.26-Math.max(0,armSwing)*.55-run*.42-low*.22,0,0)
+   thigh.position.set(s*.112+sway,hip,low*.09)
+   foot.position.set(s*.132+reach*side*.6,.097+lift*(.1+.085*run),-reach*forward-down*.11)
+   foot.rotation.set(-lift*Math.cos(swing*Math.PI)*.38*forward,-s*.09,0)
+   // Solve two links of fixed length with the kneecap pointing slightly outward.
+   axis.subVectors(foot.position,thigh.position)
+   const d=axis.length();axis.normalize()
+   const along=(.427**2-.414**2+d*d)/(2*d)
+   bend.set(s*.17,0,-1);bend.addScaledVector(axis,-bend.dot(axis)).normalize()
+   shin.position.copy(thigh.position).addScaledVector(axis,along).addScaledVector(bend,Math.sqrt(Math.max(0,.427**2-along**2)))
+   thigh.quaternion.setFromUnitVectors(upLeg,bone.subVectors(shin.position,thigh.position).normalize())
+   shin.quaternion.setFromUnitVectors(upLeg,bone.subVectors(foot.position,shin.position).normalize())
+  }
+ }
+}
 export function suit(firstPerson=false){
  const root=new T.Group(),legs=[],torso=new T.Group()
  root.add(torso)
@@ -336,34 +368,7 @@ export function suit(firstPerson=false){
  }
  if(firstPerson)upperTorso.traverse(o=>o.layers.set(2))
 
- const axis=new T.Vector3(),bend=new T.Vector3(),bone=new T.Vector3()
- root.walk=(phase,speed,low,side=0,forward=1,down=0)=>{
-  const weight=Math.min(1,speed*2.25),run=T.MathUtils.smoothstep(speed,.58,1)
-  const sway=Math.sin(phase)*weight*.031
-  const hip=.904-low*.338-weight*(.023+.04*run+.025*Math.cos(phase*2))
-  torso.position.set(sway,hip,low*.08)
-  torso.rotation.set(-low*.39-run*.19,.105*weight*Math.cos(phase),-sway)
-  for(const {thigh,shin,foot,s,upperArm,forearm} of legs){
-   const t=(phase/Math.PI+(s>0?1:0))%2
-   const swing=Math.max(0,t-1)
-   const reach=(t<1?.5-t:T.MathUtils.smoothstep(swing,0,1)-.5)*weight*(.59+run*.21-low*.21)
-   const lift=Math.sin(swing*Math.PI)*weight
-   const armSwing=s*Math.cos(phase)*weight*(.42+run*.34)
-   upperArm.rotation.set(armSwing+.12,0,-s*.08)
-   forearm.rotation.set(-.26-Math.max(0,armSwing)*.55-run*.42-low*.22,0,0)
-   thigh.position.set(s*.112+sway,hip,low*.09)
-   foot.position.set(s*.132+reach*side*.6,.097+lift*(.1+.085*run),-reach*forward-down*.11)
-   foot.rotation.set(-lift*Math.cos(swing*Math.PI)*.38*forward,-s*.09,0)
-   // Solve two links of fixed length with the kneecap pointing slightly outward.
-   axis.subVectors(foot.position,thigh.position)
-   const d=axis.length();axis.normalize()
-   const along=(.427**2-.414**2+d*d)/(2*d)
-   bend.set(s*.17,0,-1);bend.addScaledVector(axis,-bend.dot(axis)).normalize()
-   shin.position.copy(thigh.position).addScaledVector(axis,along).addScaledVector(bend,Math.sqrt(Math.max(0,.427**2-along**2)))
-   thigh.quaternion.setFromUnitVectors(upLeg,bone.subVectors(shin.position,thigh.position).normalize())
-   shin.quaternion.setFromUnitVectors(upLeg,bone.subVectors(foot.position,shin.position).normalize())
-  }
- }
+ root.walk=gait(torso,legs)
  root.walk(0,0,0)
  return fuse(root)
 }
@@ -390,9 +395,9 @@ export function hands(camera){
   arm.userData.sleeve=sleeve;arm.userData.upper=upper
   // Forearm sleeve overlaps cleanly over wrist pivot (z=-.012) and arm wrist terminates at z=+.016
   // so no wrist cap can poke through the sleeve side under steep flashlight angles.
-  form(sleeve,[[0,0,-.012,.042],[0,0,.018,.051],[0,0,.06,.054],[0,0,.14,.062],[0,0,.24,.066],[0,0,.304,.06]],fabric,1.02,.048)
-  form(upper,[[0,0,0,.022],[0,0,.075,.066],[0,0,.21,.071],[0,0,.345,.058]],fabric,1.04,.04)
-  form(sleeve,[[0,0,-.002,.053],[0,0,.014,.054]],pad)
+  form(sleeve,[[0,0,-.012,.042],[0,0,.018,.051],[0,0,.06,.054],[0,0,.14,.062],[0,0,.24,.066],[0,0,.304,.06]],sleeveCloth,1.02,.048)
+  form(upper,[[0,0,0,.022],[0,0,.075,.066],[0,0,.21,.071],[0,0,.345,.058]],sleeveCloth,1.04,.04)
+  form(sleeve,[[0,0,-.002,.053],[0,0,.014,.054]],sleeveCloth)
   form(sleeve,[[0,0,-.018,.036],[0,0,0,.041]],shirt,1.05)
 
   // Single seamless wrist-to-knuckles palm mesh tucked cleanly inside sleeve cuff
