@@ -1,14 +1,15 @@
 import * as T from 'three'
 import {variant,wings,wingAt} from '../game/shift.js'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import {steel,dark,wall,floor,pipe,white,lamp,amber,red,glass,sign,armor,edgeShade} from '../engine/materials.js'
+import {fuse} from '../engine/fuse.js'
+import {steel,dark,wall,floor,pipe,white,lamp,amber,red,glass,sign,armor,edgeShade,natural} from '../engine/materials.js'
 const warm=new T.MeshBasicMaterial({color:new T.Color(4,1.15,.58)})
-const black=new T.MeshStandardMaterial({color:0x24282b,metalness:.2,roughness:.5})
+const black=natural(new T.MeshStandardMaterial({color:0x24282b,metalness:.2,roughness:.5}))
 const screenGlow=new T.MeshBasicMaterial({color:0x1d6470})
 // Half-width of a sector and the ceiling height inside its rooms.
 export const SPAN=14
 const HIGH=4.6
-const paint=(color,roughness=.6)=>new T.MeshStandardMaterial({color,roughness,metalness:.05})
+const paint=(color,roughness=.6)=>natural(new T.MeshStandardMaterial({color,roughness,metalness:.05}))
 const accents=[0x2f6f9f,0x2a8f86,0xc98a2b,0xb5382f,0x5c7f3a,0x4a5aa8,0x7d8a94].map(c=>paint(c))
 const fabric=paint(0x3f5f7a,.95),leaf=paint(0x3f7a45,.9),wood=paint(0xa67c52,.7),crate=paint(0x7f8a5c,.8)
 // Furniture for the far half of each room, in the same order as the names in layouts.
@@ -26,9 +27,18 @@ export function build(n,R){
  function box(x,y,z,w,h,d,m=dark,block=false,type=''){
  const key=[w,h,d,type,m.uuid].join('/')
  if(!batches.has(key)){
- let geo=type==='r'?new RoundedBoxGeometry(w,h,d,2,.05):type?new T.CylinderGeometry(w/2,w/2,h,24):new T.BoxGeometry(w,h,d)
- if(!type&&!m.isMeshBasicMaterial){const uv=geo.attributes.uv
- for(let i=0;i<24;i++)uv.setXY(i,uv.getX(i)*(i<8?d:w)/2,uv.getY(i)*(i>=8&&i<16?d:h)/2)}
+ // Real edges catch light, so soften every furniture-sized block.
+ const thin=Math.min(w,h,d),bevel=!type&&!m.isMeshBasicMaterial&&thin>.035&&Math.max(w,h,d)<4
+ let geo=bevel?new RoundedBoxGeometry(w,h,d,1,Math.min(.014,thin*.3)):type==='r'?new RoundedBoxGeometry(w,h,d,2,.05):type?new T.CylinderGeometry(w/2,w/2,h,24):new T.BoxGeometry(w,h,d)
+ if((!type||type==='r')&&!m.isMeshBasicMaterial){
+ // Lay textures at real size: one repeat every two metres.
+ const {uv,position:q,normal:o}=geo.attributes
+ for(let i=0;i<uv.count;i++){
+ const ax=Math.abs(o.getX(i)),ay=Math.abs(o.getY(i)),az=Math.abs(o.getZ(i))
+ if(ax>=ay&&ax>=az)uv.setXY(i,(q.getZ(i)+d/2)/2,(q.getY(i)+h/2)/2)
+ else if(ay>=az)uv.setXY(i,(q.getX(i)+w/2)/2,(q.getZ(i)+d/2)/2)
+ else uv.setXY(i,(q.getX(i)+w/2)/2,(q.getY(i)+h/2)/2)
+ }}
  batches.set(key,{geo,m,list:[]})}
  const p=point(x,y,z)
  if(block)solid(p,w,h,d)
@@ -272,7 +282,7 @@ export function build(n,R){
  box(a*1.21,.93,1,.26,.14,.07,black)
  plate(a*1.21,.94,1.053,.25,String(3541+i*317))
  const signal=new T.Mesh(new T.BoxGeometry(.105,.031,.033),red)
- signal.position.copy(point(a*1.21,.81,1.033));signal.rotation.y=angle;root.add(signal)
+ signal.position.copy(point(a*1.21,.81,1.033));signal.rotation.y=angle;signal.userData.keep=true;root.add(signal)
  const wheel=new T.Group();wheel.position.copy(point(a*1.21,1.43,1.064));wheel.rotation.y=angle
  wheel.add(new T.Mesh(new T.TorusGeometry(.141,.019,10,36),black))
  for(let k=0;k<3;k++){
@@ -313,7 +323,7 @@ export function build(n,R){
  if(!door.auto)use(0,.48,i===3?'Scan staff badge':'Cycle bulkhead',()=>door.open=!door.open,{door})
  use(-1.78,.77,'Toggle room lights',()=>lights.filter(l=>l.room===i).forEach(l=>l.off=!l.off))
  const rocker=new T.Mesh(new RoundedBoxGeometry(.141,.206,.074,2,.012),steel)
- rocker.position.copy(point(-1.78,1.48,.789));rocker.rotation.order='YXZ';rocker.rotation.y=angle
+ rocker.position.copy(point(-1.78,1.48,.789));rocker.rotation.order='YXZ';rocker.rotation.y=angle;rocker.userData.keep=true
  root.add(rocker)
  const toggle=items.at(-1)
  toggle.radius=.195
@@ -366,5 +376,5 @@ export function build(n,R){
  for(const {geo,m,list} of batches.values()){
  const mesh=new T.InstancedMesh(geo,m,list.length)
  list.forEach((mat,i)=>mesh.setMatrixAt(i,mat));mesh.receiveShadow=true;mesh.castShadow=!m.isMeshBasicMaterial&&!m.transparent;root.add(mesh)}
- return {root,world,doors,items,lights,strips}
+ return {root:fuse(root),world,doors,items,lights,strips}
 }

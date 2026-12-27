@@ -1,4 +1,5 @@
 import {chromium} from 'playwright'
+import {fakePointer} from './pointer.mjs'
 import assert from 'node:assert/strict'
 const b=await chromium.launch({channel:'chrome',args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']})
 try{
@@ -10,6 +11,7 @@ try{
  const RTC=window.RTCPeerConnection
  window.RTCPeerConnection=class extends RTC{constructor(opts){super(opts);window.testPeer=this}}
  })
+ await fakePointer(page)
  await page.goto('http://localhost:5173')
  await page.waitForSelector('#actions button',{timeout:60000})
  await page.selectOption('#quality','Low',{force:true})

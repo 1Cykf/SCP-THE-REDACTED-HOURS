@@ -37,7 +37,7 @@ Co-op is the only mode, for one to four players. Choose **Start co-op** to begin
 
 ## Controls
 
-Move with WASD, look with the mouse, and hold left click or R for two seconds to interact. Press M for the map, I for inventory, F for the flashlight, H to check your watch, V for radio dispatch, Z to brace doors, Y for push-to-talk in Co-op, and Esc to pause.
+Move with WASD, look with the mouse, and click or press R to interact. A few weighty actions, such as reviving a teammate, need a short hold. Press M for the map, I for inventory, F for the flashlight, H to check your watch, V for radio dispatch, Z to brace doors, Y for push-to-talk in Co-op, and Esc to pause.
 
 ## License
 

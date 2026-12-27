@@ -27,6 +27,38 @@ function makeNoise(period,seed){
   return (a*(1-ux)+b*ux)*(1-uy)+(c*(1-ux)+d*ux)*uy
  }
 }
+// Vary colour and gloss across the building so tiled textures never look stamped.
+// Fixed scenery uses world position. Moving props use their own, so nothing swims.
+// The noise is baked once, so each pixel pays for texture reads and not for arithmetic.
+const grain=(()=>{
+ const N=256,a=makeNoise(16,71),b=makeNoise(32,137),c=makeNoise(128,211),px=new Uint8Array(N*N*4)
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+  const u=x/N,v=y/N,k=(y*N+x)*4
+  px[k]=255*(a(u,v)*.62+b(u,v)*.38);px[k+1]=255*c(u,v);px[k+3]=255
+ }
+ return texData(N,px)
+})()
+export function natural(material){
+ material.onBeforeCompile=s=>{
+  s.uniforms.grain={value:grain}
+  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vSpot;varying float vFoot;').replace('#include <begin_vertex>',`#include <begin_vertex>
+ #ifdef USE_INSTANCING
+  vSpot=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;vFoot=1.;
+ #else
+  vSpot=position*2.;vFoot=0.;
+ #endif`)
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vSpot;varying float vFoot;uniform sampler2D grain;')
+   .replace('#include <map_fragment>',`#include <map_fragment>
+  vec2 spot=vSpot.xz+vSpot.y*vec2(.71,.53);
+  float broad=texture2D(grain,spot*.045).r,fine=texture2D(grain,spot*.29).g;
+  float scuff=smoothstep(.55,0.,vSpot.y)*vFoot*step(.02,vSpot.y);
+  diffuseColor.rgb*=(.8+.34*broad)*(.95+.1*fine)*(1.-.3*scuff*(.35+broad));`)
+   .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+  roughnessFactor=clamp(roughnessFactor*(.68+.62*broad)+.05*fine+.12*scuff,.08,1.);`)
+ }
+ material.customProgramCacheKey=()=>'natural'
+ return material
+}
 function surface(color,metalness,roughness,kind='metal',seed=1){
  const N=512
  const n1=makeNoise(8,seed*17+3),n2=makeNoise(16,seed*31+7),n3=makeNoise(32,seed*53+11),n4=makeNoise(64,seed*97+19)
@@ -59,7 +91,7 @@ function surface(color,metalness,roughness,kind='metal',seed=1){
     const grit=micro*.28+rnd()*.07
     h=(joint?.20:.64+grit*.24)*(1-damp*.35)
     al=(joint?.66:.91+grit*.09)*(1-damp*.08)
-    r=joint?.95:Math.max(.36,roughness*(1-damp*.54))
+    r=joint?.95:Math.max(.2,roughness*(1-damp*.4))
    }else{
     const brush=n4((u*.5)%1,(v*6)%1)*.55+n3(u,(v*4)%1)*.45
     const seam=u<.012||u>.988||v<.012||v>.988
@@ -93,7 +125,7 @@ function surface(color,metalness,roughness,kind='metal',seed=1){
   nrm[p+3]=255
  }
 
- return new T.MeshStandardMaterial({
+ return natural(new T.MeshStandardMaterial({
   color:0xffffff,
   map:texData(N,alb,true),
   roughness:1,
@@ -101,14 +133,14 @@ function surface(color,metalness,roughness,kind='metal',seed=1){
   normalMap:texData(N,nrm,false),
   normalScale:new T.Vector2(.5,.5),
   metalness,
-  envMapIntensity:kind==='floor'?1.15:metalness>.4?1.1:.65
- })
+  envMapIntensity:kind==='floor'?1.15:metalness>.25?1.1:.65
+ }))
 }
 
 export const steel=surface(0x98a3a9,.34,.42,'metal',1)
 export const dark=surface(0x3c454c,.26,.6,'metal',2)
 export const wall=surface(0xb3bab8,.02,.74,'panel',3)
-export const floor=surface(0x6c7174,.05,.55,'floor',4)
+export const floor=surface(0x6c7174,.08,.36,'floor',4)
 export const pipe=surface(0x5e8791,.22,.48,'metal',5)
 export const white=surface(0xced4d4,.04,.5,'metal',6)
 export const stripe=surface(0xb3322b,.08,.52,'metal',7)

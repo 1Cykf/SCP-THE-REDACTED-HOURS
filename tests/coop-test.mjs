@@ -1,4 +1,5 @@
 import {chromium} from 'playwright'
+import {fakePointer} from './pointer.mjs'
 import assert from 'node:assert/strict'
 const b=await chromium.launch({channel:'chrome',args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']})
 try{
@@ -16,6 +17,7 @@ try{
    }
    window.mod=name=>import(performance.getEntriesByType('resource').find(e=>e.name.includes('/'+name+'.js')).name)
   })
+  await fakePointer(p)
   await p.goto('http://localhost:5173')
   await p.waitForSelector('#actions button',{timeout:60000})
   await p.selectOption('#quality','Low',{force:true})

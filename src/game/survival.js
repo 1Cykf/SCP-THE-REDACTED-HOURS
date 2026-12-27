@@ -8,10 +8,11 @@ import {mapKey,drawMap,closeMap} from '../ui/map.js'
 import {haunt,leaveFloor,outage} from './haunting.js'
 import {chamber,station,supply,cabinet} from '../world/equipment.js'
 import {run,save,mission,variant,transmit,inspect,wings,wingAt} from './shift.js'
+import {fuse} from '../engine/fuse.js'
 import {net,MAX_PLAYERS} from '../net/link.js'
 import {Reflector} from 'three/examples/jsm/objects/Reflector.js'
 import {canvas,sign,steel,amber,dark} from '../engine/materials.js'
-import {cam,scene,torch,r} from '../engine/render.js'
+import {cam,scene,torch,r,stir} from '../engine/render.js'
 import {sound,rustle} from '../engine/audio.js'
 const arms=hands(cam),self=suit(true),enemy=suit(),security=new T.PerspectiveCamera(76,1.6,.1,32)
 const peers=new Map(),aidPoints=Array.from({length:MAX_PLAYERS},()=>new T.Vector3())
@@ -20,6 +21,7 @@ function teammate(id){
  if(!peers.has(id)){
   const body=suit(),beacon=new T.MeshBasicMaterial({color:0x7ef6ce,transparent:true,opacity:0})
   const light=new T.Mesh(new T.BoxGeometry(.12,.024,.025),beacon)
+  body.traverse(o=>{if(o.isMesh)o.castShadow=true})
   light.position.set(0,1.59,-.13);body.add(light);scene.add(body);body.visible=false
   peers.set(id,{id,body,beacon,goal:new T.Vector3(),yaw:0,talk:0,motion:null,ready:false,last:-1e4,floor:-1,down:0})
  }
@@ -30,6 +32,7 @@ function movePeers(dt){
  const k=1-Math.exp(-14*dt)
  for(const q of peers.values()){
   q.body.visible=here(q)
+  if(q.body.visible)stir()
   if(!q.ready)continue
   q.body.position.lerp(q.goal,k)
   const dy=q.yaw-q.body.rotation.y;q.body.rotation.y+=Math.atan2(Math.sin(dy),Math.cos(dy))*k
@@ -59,7 +62,7 @@ torch.target.position.set(0,0,-6)
 scene.add(self,enemy);enemy.visible=false
 security.layers.enable(2)
 enemy.scale.set(.82,1.23,.8)
-enemy.traverse(o=>{if(o.isMesh)o.material=new T.MeshBasicMaterial({color:0x080507})})
+enemy.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.material=new T.MeshBasicMaterial({color:0x080507})})
 const feed=new T.WebGLRenderTarget(640,400)
 const double=suit()
 scene.add(double);double.visible=false
@@ -287,7 +290,7 @@ export function setup(l,index,R){
  if(item.open)hide(id)
  else{item.open=true;item.label='Hide';sound(103,.46)}
  }}
- item.hinge=hinge;item.id=id;lockers.push(item);l.items.push(item)
+ fuse(locker);item.hinge=hinge;item.id=id;lockers.push(item);l.items.push(item)
  if(![2,3,4,6].includes(n))use(s*5.9,.55,z+3,'Hide under desk',()=>hide('desk'+s+z))
  }
  const crate=cabinet(l.root,1.02,-4.32)
@@ -435,7 +438,7 @@ export function update(dt,keys,travel,low,gait){
  const diff=goal.sub(pos);diff.y=0
  const compromised=run.missing&&hidden&&Object.keys(memory).indexOf(hidden)===variant(n)%2
  const safe=hidden&&!compromised&&memory[hidden]<(run.missing?2:3)
- enemy.visible=!safe
+ enemy.visible=!safe;stir()
  if(!safe){
  enemy.rotation.y=Math.atan2(-diff.x,-diff.z)
  const rayOrigin={x:pos.x,y:1.2,z:pos.z}
