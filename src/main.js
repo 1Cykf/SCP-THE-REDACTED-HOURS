@@ -1,12 +1,13 @@
 import * as T from 'three'
 import R from '@dimforge/rapier3d-compat'
 import {build,names} from './world/world.js'
-import {cam,scene,torch,r,draw,adapt} from './engine/render.js'
+import {cam,scene,torch,r,draw,adapt,stir} from './engine/render.js'
 import {audio,sound,footstep} from './engine/audio.js'
-import {setup,update,hot,game,intercept,pauseUI,lighting,noiseAt,reach,advanceHour,startShift,spectatorFloor} from './game/survival.js'
+import {setup,update,hot,game,intercept,pauseUI,lighting,noiseAt,reach,advanceHour,startShift} from './game/survival.js'
 import {aim,begin,cancel,clearFocus} from './engine/interaction.js'
 import {lamp,red,amber} from './engine/materials.js'
 import {run,checkpoint,roles,wingAt,wings} from './game/shift.js'
+import {net} from './net/link.js'
 import {createBackdrop} from './ui/backdrop.js'
 const renderBackdrop=createBackdrop(menu)
 let level,player,body,controller,n,playing=false,debug=false,modal=false,skipMove=false,started=false
@@ -55,14 +56,16 @@ function enter(){
 }
 function pause(){
  menu.classList.remove('terminal')
- actions.replaceChildren();button(started?'Resume':'Enter facility',()=>{
- if(!started){startShift();if(level.seed!==run.seed)load(1)}
+ actions.replaceChildren();button(started?'Resume':'Start co-op',()=>{
+ if(!started)startShift()
+ // Accepting an invite adopts the host's seed, even partway through a shift.
+ if(level.seed!==run.seed)load(started?n:1)
  enter()
  })
  if(!started){
  button(roles[run.role],e=>{run.role=(run.role+1)%3;e.currentTarget.textContent=roles[run.role]})
  const data=checkpoint()
- if(data)button('Continue',()=>{startShift(data);load(data.n);enter()})
+ if(data)button('Continue',()=>{startShift(net.paired?{...data,seed:run.seed}:data);load(data.n);enter()})
  }
  try{records.textContent=JSON.parse(localStorage.getItem('site08.endings')||'[]').length+' / 7 ENDINGS RECOVERED'}catch{}
 }
@@ -78,6 +81,7 @@ function interact(){
  begin()
 }
 function use(target){
+ stir()
  if(target.action==='lift'&&game.stage>=3){hot('KeyT');return}
  sound(target.action==='lift'?680:target.label.startsWith('Take')?214:114,.115,.03)
  reach()
@@ -136,13 +140,15 @@ function step(){
  const next=T.MathUtils.clamp(d.v+(brace&&distance>1.04?-.03:peek?T.MathUtils.clamp(.28-d.v,-.018,.018):open?rate:-rate),0,1)
  if(next===d.v)continue
  if(!d.v||d.v===1){sound(145,.65,.07,Math.sign(d.p.x)*.6);noiseAt(.34)}
- d.v=next
+ d.v=next;stir()
  for(const l of d.leaves){l.leaf.position.copy(l.p).addScaledVector(l.dir,next*next*(3-2*next));l.body.setTranslation(l.leaf.position)}
  }
  const key=k=>Number(keys.has(k)),low=key('KeyC')||n===4&&Math.abs(p.x)<.85&&Math.abs(p.z)<3.8
- height+=((low?.19:.72)-height)*.16
+ height+=((low?.19:.72)-height)*.22
  dir.set(key('KeyD')-key('KeyA'),0,key('KeyS')-key('KeyW')).normalize().applyAxisAngle(T.Object3D.DEFAULT_UP,cam.rotation.y)
- v.lerp(dir.multiplyScalar((low?1.5:key('ShiftLeft')?5:2.8)/(1+.045*game.weight)),.19/(1+.07*game.weight))
+ const sprint=key('ShiftLeft')||key('ShiftRight')
+ // Stop faster than you start, so the player never slides past a doorway.
+ v.lerp(dir.multiplyScalar((low?1.9:sprint?5.6:3.3)/(1+.02*game.weight)),dir.lengthSq()?.34:.45)
  if(game.locked)v.setScalar(0)
  controller.computeColliderMovement(player,{x:v.x/60,y:-.04,z:v.z/60})
  const m=controller.computedMovement()
@@ -159,10 +165,13 @@ function step(){
  travel.x+=(m.x*60-travel.x)*.23;travel.z+=(m.z*60-travel.z)*.23
  const fraction=distance/(low?.4:.62+.21*T.MathUtils.smoothstep(distance*60,2.85,5))
  stride+=fraction;phase=(phase+fraction*Math.PI)%(Math.PI*2)
- if(stride>=1){stride-=1;footstep(Math.abs(p.x)>2.5,low,phase<Math.PI?.18:-.18,key('ShiftLeft'));noiseAt(low?.015:key('ShiftLeft')?.48:.045);if(game.stage&&Math.random()<.28)setTimeout(()=>sound(119,.21,.036,-.75),780)}
+ if(stride>=1){stride-=1;footstep(Math.abs(p.x)>2.5,low,phase<Math.PI?.18:-.18,sprint);noiseAt(low?.015:sprint?.48:.045);if(game.stage&&Math.random()<.28)setTimeout(()=>sound(119,.21,.036,-.75),780)}
 }
-let last=performance.now(),start=last,count=0,acc=0,fovBoost=0
+let last=performance.now(),start=last,count=0,acc=0,fovBoost=0,due=0
 function frame(time){
+ // Fast displays would otherwise double the work for no visible gain. The menu needs even less.
+ if(time<due-2){requestAnimationFrame(frame);return}
+ due=Math.max(due+1000/(playing?60:30),time)
  const dt=Math.min(.1,(time-last)/1000);last=time
  renderBackdrop(time)
  if(playing&&game.transit){
@@ -173,7 +182,6 @@ function frame(time){
  }
  r.domElement.style.opacity=1
  if(playing){
- if(spectatorFloor()!==n)load(spectatorFloor())
  if(advanceHour())load(n===2?1:2,true)
  acc+=dt
  while(acc>=1/60){step();acc-=1/60}
@@ -182,10 +190,11 @@ function frame(time){
  lighting()
  if(game.locked||keys.has('KeyH'))clearFocus();else aim(level,use)
  }else {clearFocus();pauseUI()}
- const sprinting=playing&&!game.locked&&keys.has('ShiftLeft')&&travel.length()>3.2
+ const sprinting=playing&&!game.locked&&(keys.has('ShiftLeft')||keys.has('ShiftRight'))&&travel.length()>3.2
  fovBoost=T.MathUtils.damp(fovBoost,sprinting?3.6:0,7,dt)
  cam.fov=+fov.value+fovBoost;cam.updateProjectionMatrix()
- const lights=draw(level.lights,time,game.view);count++
+ // The title artwork covers the facility, so only draw it when it can be seen.
+ const lights=playing||menu.classList.contains('terminal')?draw(level.lights,time,game.view):0;count++
  if(time-start>1200){
  const fps=count*1000/(time-start),info=r.info
  if(debug)stats.textContent=Math.round(fps)+' FPS   '+(1000/fps).toFixed(1)+' ms\n'+info.render.calls+' calls   '+info.render.triangles+' triangles\n'+lights+' lights   1 sector / '+names[n]+'\n'+info.memory.textures+' textures   '+info.memory.geometries+' geometries'

@@ -1,28 +1,29 @@
 import * as T from 'three'
-import {Reflector} from 'three/examples/jsm/objects/Reflector.js'
 import {EffectComposer} from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import {RenderPass} from 'three/examples/jsm/postprocessing/RenderPass.js'
 import {ShaderPass} from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import {OutputPass} from 'three/examples/jsm/postprocessing/OutputPass.js'
 import {SMAAPass} from 'three/examples/jsm/postprocessing/SMAAPass.js'
+import {GTAOPass} from 'three/examples/jsm/postprocessing/GTAOPass.js'
 import {UnrealBloomPass} from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 
-export const scene=new T.Scene(),cam=new T.PerspectiveCamera(74,1,.04,42),r=new T.WebGLRenderer({antialias:true})
+export const scene=new T.Scene(),cam=new T.PerspectiveCamera(74,1,.04,42),r=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance'})
 document.body.append(r.domElement)
-r.toneMapping=T.ACESFilmicToneMapping
-r.toneMappingExposure=1.08
+// AgX rolls bright lights off gently, the way a camera does.
+r.toneMapping=T.AgXToneMapping
+r.toneMappingExposure=1.3
 r.shadowMap.enabled=true
 r.shadowMap.type=T.PCFSoftShadowMap
 r.info.autoReset=false
-scene.fog=new T.FogExp2(0x1b191c,.028)
+scene.fog=new T.FogExp2(0x20262a,.014)
 
-// Custom underground facility IBL environment (dark concrete walls, cyan-white ceiling strips, warm accent bounce).
+// Custom underground facility IBL environment (painted walls, white ceiling strips, warm accent bounce).
 {
  const pm=new T.PMREMGenerator(r),env=new T.Scene()
- env.background=new T.Color(0x06080a)
- const ceil=new T.Mesh(new T.BoxGeometry(10,.2,16),new T.MeshBasicMaterial({color:0x0b1114}))
+ env.background=new T.Color(0x6a7276)
+ const ceil=new T.Mesh(new T.BoxGeometry(10,.2,16),new T.MeshBasicMaterial({color:0x8d9599}))
  ceil.position.y=4;env.add(ceil)
- const stripMat=new T.MeshBasicMaterial({color:0x9dd8de})
+ const stripMat=new T.MeshBasicMaterial({color:new T.Color(3,3.1,3.2)})
  for(const z of [-4,0,4]){
   const strip=new T.Mesh(new T.BoxGeometry(1.4,.1,1.6),stripMat)
   strip.position.set(0,3.85,z);env.add(strip)
@@ -30,7 +31,7 @@ scene.fog=new T.FogExp2(0x1b191c,.028)
  const warm=new T.Mesh(new T.BoxGeometry(.4,.5,1.2),new T.MeshBasicMaterial({color:0x5e3418}))
  warm.position.set(4.5,1.4,-2);env.add(warm)
  scene.environment=pm.fromScene(env,.04).texture
- scene.environmentIntensity=.22
+ scene.environmentIntensity=.2
  pm.dispose()
 }
 
@@ -94,27 +95,39 @@ const dustMat=new T.PointsMaterial({map:moteTex,size:.028,transparent:true,opaci
 const dust=new T.Points(dustGeo,dustMat)
 dust.frustumCulled=false;scene.add(dust)
 
-const pool=Array.from({length:9},()=>new T.PointLight(0xffffff,0,7.5,1.6))
+const pool=Array.from({length:6},()=>new T.PointLight(0xffffff,0,11,1.6))
 scene.add(...pool)
 
-const mirror=new Reflector(new T.PlaneGeometry(4.6,23.6),{textureWidth:640,textureHeight:360,multisample:0,color:0x9eb8c4})
-mirror.rotation.x=-Math.PI/2;mirror.position.y=.003;mirror.material.transparent=true
-mirror.material.vertexShader=mirror.material.vertexShader.replace('void main() {','varying vec3 vWorldPos;\nvoid main() {\nvWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;')
-mirror.material.fragmentShader=mirror.material.fragmentShader.replace('varying vec4 vUv;','varying vec4 vUv;\nvarying vec3 vWorldPos;')
-mirror.material.fragmentShader=mirror.material.fragmentShader.replace('gl_FragColor = vec4( blendOverlay( base.rgb, color ), 1.0 );',`
- float pA = sin(vWorldPos.x * 0.92 + vWorldPos.z * 0.48 + 1.1) * cos(vWorldPos.z * 0.39 - vWorldPos.x * 0.71 - 0.5);
- float pB = sin(vWorldPos.x * 1.95 - vWorldPos.z * 1.35 + 2.3) * 0.45 + cos(vWorldPos.z * 2.4 + vWorldPos.x * 0.85) * 0.32;
- float puddle = smoothstep(-0.18, 0.72, pA * 0.65 + pB * 0.35 + 0.12);
- gl_FragColor = vec4( blendOverlay( base.rgb, color ), mix(0.012, 0.046, puddle) );`)
-mirror.material.fragmentShader=mirror.material.fragmentShader.replace('vec4 base = texture2DProj( tDiffuse, vUv );',`
- vec2 uv = vUv.xy / vUv.w;
- float grain = fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5453);
- vec4 base = vec4(0.);
- for(int j=-3;j<=3;j++){
-   float d = (float(j)+grain-.5)*.0065;
-   base += texture2D(tDiffuse,uv+vec2((grain-.5)*.0065,d)) / 7.;
- }`)
-scene.add(mirror)
+// The two closest ceiling lights also shine down through a shadow-casting cone.
+// Each one fades out before it moves to another fitting, so shadows never pop.
+const keys=[0,1].map(()=>{
+ const s=new T.SpotLight(0xffffff,0,12,1.24,.75,1.6)
+ s.shadow.mapSize.set(1024,1024);s.shadow.bias=-.0006;s.shadow.normalBias=.03;s.shadow.radius=5
+ s.shadow.camera.near=.12;s.shadow.camera.far=9;s.shadow.autoUpdate=false
+ scene.add(s,s.target);return {s,light:null,mix:0}
+})
+let shadowTurn=0,movingUntil=0
+// Call when a door or person moves. Otherwise the ceiling shadows are left as drawn.
+export function stir(){movingUntil=performance.now()+250}
+const brightness=(a,time)=>a.off?0:a.power*(a.p.z===-3&&Math.sin(time*.009)>.96?.54:1)
+function castKeys(lights,time,dt){
+ const near=q>1?lights.filter(a=>brightness(a,time)>.05).slice(0,2):[]
+ for(const k of keys){
+  const keep=near.includes(k.light)
+  k.mix=T.MathUtils.clamp(k.mix+(keep?dt:-dt)*4,0,1)
+  if(!keep&&!k.mix){
+   k.light=near.find(a=>!keys.some(o=>o.light===a))??null
+   if(k.light){k.s.position.copy(k.light.p);k.s.target.position.copy(k.light.p).setY(0);k.s.shadow.needsUpdate=true}
+  }
+  k.s.castShadow=q>1
+  if(k.light)k.s.color.setHex(k.light.color)
+  k.s.intensity=k.light?brightness(k.light,time)*k.mix*1.5:0
+ }
+ // Doors and people move, but refreshing one map every other frame is plenty.
+ shadowTurn=(shadowTurn+1)%4
+ const turn=keys[shadowTurn/2]
+ if(turn?.s.intensity&&performance.now()<movingUntil)turn.s.shadow.needsUpdate=true
+}
 
 const FilmicShader={
  uniforms:{tDiffuse:{value:null},uTime:{value:0}},
@@ -132,43 +145,72 @@ const FilmicShader={
    col.r=texture2D(tDiffuse,vUv+ca).r;
    col.g=texture2D(tDiffuse,vUv).g;
    col.b=texture2D(tDiffuse,vUv-ca).b;
-   float vig=1.-smoothstep(.28,.88,r2*1.45)*.34;
-   float grain=(hash(vUv*900.+fract(uTime*.06)*57.3)-.5)*.024;
+   float vig=1.-smoothstep(.28,.88,r2*1.45)*.28;
+   float grain=(hash(vUv*900.+fract(uTime*.06)*57.3)-.5)*.006;
    gl_FragColor=vec4(clamp(col*vig+grain,0.,1.),1.);
   }`
 }
 
-const fx=new EffectComposer(r)
+const target=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1)})
+const fx=new EffectComposer(r,target)
 fx.addPass(new RenderPass(scene,cam))
-fx.addPass(new UnrealBloomPass(new T.Vector2(512,256),.22,.52,.80))
+// Contact shading, worked out from the depth already drawn instead of a second scene pass.
+const contact=new GTAOPass(scene,cam,1,1)
+contact.setGBuffer(target.depthTexture,undefined)
+contact.updateGtaoMaterial({radius:.55,distanceExponent:1.4,thickness:1,scale:1.25,samples:8})
+contact.updatePdMaterial({radius:4,samples:8})
+{
+ // Shading is soft, so half size is indistinguishable and costs a quarter.
+ const size=contact.setSize.bind(contact),shade=contact.render.bind(contact)
+ contact.setSize=(w,h)=>size(Math.ceil(w/2),Math.ceil(h/2))
+ contact.render=(gl,write,read,...rest)=>{
+  for(const m of [contact.gtaoMaterial,contact.pdMaterial]){
+   m.uniforms.tDepth.value=read.depthTexture
+   m.uniforms.cameraProjectionMatrixInverse.value.copy(cam.projectionMatrixInverse)
+  }
+  contact.gtaoMaterial.uniforms.cameraProjectionMatrix.value.copy(cam.projectionMatrix)
+  shade(gl,write,read,...rest)
+ }
+}
+fx.addPass(contact)
+const bloom=new UnrealBloomPass(new T.Vector2(512,256),.22,.52,.80),bloomSize=bloom.setSize.bind(bloom)
+bloom.setSize=(w,h)=>bloomSize(Math.ceil(w/2),Math.ceil(h/2))
+fx.addPass(bloom)
 const filmic=new ShaderPass(FilmicShader)
 fx.addPass(filmic)
 fx.addPass(new OutputPass())
 fx.addPass(new SMAAPass())
 
-let q=2,scale=.85
+// Draw at the screen's own sharpness where the machine can keep up.
+const SHARP=Math.min(devicePixelRatio,1.5)
+let q=2,scale=1
 function resize(){
  cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()
  r.setPixelRatio(scale);r.setSize(innerWidth,innerHeight);fx.setPixelRatio(scale);fx.setSize(innerWidth,innerHeight)
- mirror.visible=q>1;torch.castShadow=q>1;mirror.getRenderTarget().setSize(160*q+160,90*q+90)
+ torch.castShadow=contact.enabled=q>1;bloom.enabled=q>0
 }
-quality.onchange=()=>{q=quality.selectedIndex?quality.selectedIndex-1:2;scale=[.55,.75,1,1.25][q];resize()}
+quality.onchange=()=>{q=quality.selectedIndex?quality.selectedIndex-1:2;scale=[.55,.8,1,SHARP][q];resize()}
 window.onresize=resize;resize()
 
 export function adapt(fps){
  if(quality.selectedIndex)return
  const old=scale
- scale=T.MathUtils.clamp(scale+(fps<42?-.1:fps>57?.05:0),.5,1)
- if(scale!==old){q=scale<.6?0:scale<.8?1:2;resize()}
+ scale=T.MathUtils.clamp(scale+(fps<42?-.1:fps>57?.05:0),.5,Math.min(SHARP,1.25))
+ if(scale!==old){q=scale<.6?0:scale<.7?1:2;resize()}
 }
 
+const chamberAt=p=>p.z<-12?'annex':Math.abs(p.x)>2.4&&p.x<30?Math.sign(p.x)+'/'+Math.sign(p.z):'hall'
 let lastDraw=0
 const beamLook=new T.Vector3()
 export function draw(lights,time,view=cam){
  const dt=lastDraw?Math.min(.05,(time-lastDraw)*.001):.016
  lastDraw=time
- lights.sort((a,b)=>a.p.distanceToSquared(view.position)-b.p.distanceToSquared(view.position))
- pool.forEach((l,i)=>{const a=lights[i];l.position.copy(a.p);l.color.setHex(a.color);l.intensity=i>=5+q||a.off?0:a.power*(a.p.z===-3&&Math.sin(time*.009)>.96?.54:1)})
+ // Light the space the viewer is in before anything behind a wall.
+ const here=chamberAt(view.position)
+ for(const a of lights)a.rank=a.p.distanceTo(view.position)+(chamberAt(a.p)===here?0:7)
+ lights.sort((a,b)=>a.rank-b.rank)
+ pool.forEach((l,i)=>{const a=lights[i];l.position.copy(a.p);l.color.setHex(a.color);l.intensity=brightness(a,time)*(1-.68*keys.reduce((m,k)=>k.light===a?k.mix:m,0))})
+ castKeys(lights,time,dt)
 
  beam.visible=torch.visible&&q>0
  if(beam.visible){
@@ -193,6 +235,6 @@ export function draw(lights,time,view=cam){
  }
 
  filmic.uniforms.uTime.value=time
- r.info.reset();if(q>=2)fx.render();else r.render(scene,cam)
+ r.info.reset();fx.render()
  return pool.filter(l=>l.intensity).length+Number(torch.visible)
 }

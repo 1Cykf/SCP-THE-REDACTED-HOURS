@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {watch,run as shift} from './shift.js'
 import {canvas} from '../engine/materials.js'
+import {fuse} from '../engine/fuse.js'
 import {grip} from '../engine/interaction.js'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 
@@ -364,7 +365,7 @@ export function suit(firstPerson=false){
   }
  }
  root.walk(0,0,0)
- return root
+ return fuse(root)
 }
 
 export function hands(camera){

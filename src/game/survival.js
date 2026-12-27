@@ -2,30 +2,67 @@ import * as T from 'three'
 import {record,lost,traces,playback} from './residue.js'
 import {annex} from '../world/sector-h.js'
 let clip=[],archive=false,night=false,decoy=null
-let downId=0,partnerDown=0,rescued=0
-const aidPoint=new T.Vector3()
+let downId=0,rescued=0
 import {hands,suit} from './avatar.js'
 import {mapKey,drawMap,closeMap} from '../ui/map.js'
 import {haunt,leaveFloor,outage} from './haunting.js'
 import {chamber,station,supply,cabinet} from '../world/equipment.js'
 import {run,save,mission,variant,transmit,inspect,wings,wingAt} from './shift.js'
-import {net} from '../net/link.js'
+import {fuse} from '../engine/fuse.js'
+import {net,MAX_PLAYERS} from '../net/link.js'
 import {Reflector} from 'three/examples/jsm/objects/Reflector.js'
 import {canvas,sign,steel,amber,dark} from '../engine/materials.js'
-import {cam,scene,torch,r} from '../engine/render.js'
+import {cam,scene,torch,r,stir} from '../engine/render.js'
 import {sound,rustle} from '../engine/audio.js'
-const arms=hands(cam),self=suit(true),enemy=suit(),peer=suit(),security=new T.PerspectiveCamera(76,1.6,.1,32)
-const peerBeaconMat=new T.MeshBasicMaterial({color:0x7ef6ce,transparent:true,opacity:0})
-const peerBeacon=new T.Mesh(new T.BoxGeometry(.12,.024,.025),peerBeaconMat)
-peerBeacon.position.set(0,1.59,-.13);peer.add(peerBeacon)
-const peerGoal=new T.Vector3(),peerDir=new T.Vector3(),listenerFwd=new T.Vector3(),listenerUp=new T.Vector3(),upAxis=new T.Vector3(0,1,0)
-let peerYaw=0,peerTalk=0,peerMotion={phase:0,speed:0,low:0,side:0,forward:1},peerReady=false
+const arms=hands(cam),self=suit(true),enemy=suit(),security=new T.PerspectiveCamera(76,1.6,.1,32)
+const peers=new Map(),aidPoints=Array.from({length:MAX_PLAYERS},()=>new T.Vector3())
+const peerDir=new T.Vector3(),listenerFwd=new T.Vector3(),listenerUp=new T.Vector3(),upAxis=new T.Vector3(0,1,0)
+function teammate(id){
+ if(!peers.has(id)){
+  const body=suit(),beacon=new T.MeshBasicMaterial({color:0x7ef6ce,transparent:true,opacity:0})
+  const light=new T.Mesh(new T.BoxGeometry(.12,.024,.025),beacon)
+  body.traverse(o=>{if(o.isMesh)o.castShadow=true})
+  light.position.set(0,1.59,-.13);body.add(light);scene.add(body);body.visible=false
+  peers.set(id,{id,body,beacon,goal:new T.Vector3(),yaw:0,talk:0,motion:null,ready:false,last:-1e4,floor:-1,down:0})
+ }
+ return peers.get(id)
+}
+const here=q=>net.online&&q.ready&&q.floor===n&&performance.now()-q.last<1200
+function movePeers(dt){
+ const k=1-Math.exp(-14*dt)
+ for(const q of peers.values()){
+  q.body.visible=here(q)
+  if(q.body.visible)stir()
+  if(!q.ready)continue
+  q.body.position.lerp(q.goal,k)
+  const dy=q.yaw-q.body.rotation.y;q.body.rotation.y+=Math.atan2(Math.sin(dy),Math.cos(dy))*k
+  q.body.walk(q.motion.phase,q.motion.speed,q.motion.low,q.motion.side,q.motion.forward)
+  aidPoints[q.id].copy(q.body.position).setY(.83)
+ }
+}
+function hearPeers(){
+ cam.getWorldDirection(listenerFwd);listenerUp.copy(upAxis).applyQuaternion(cam.quaternion)
+ net.hearFrom(cam.position,listenerFwd,listenerUp)
+ const lines=[]
+ for(const q of peers.values()){
+  if(!q.body.visible){net.voice(q.id);q.beacon.opacity=0;continue}
+  const head={x:q.body.position.x,y:1.54,z:q.body.position.z}
+  peerDir.subVectors(head,cam.position)
+  const distance=peerDir.length()
+  const occluded=distance>.35&&!!level.world.castRay(new physics.Ray(cam.position,peerDir.clone().divideScalar(distance)),distance-.2,true,physics.QueryFilterFlags.ONLY_FIXED)
+  net.voice(q.id,head,distance,occluded)
+  const voice=Math.max(net.remoteLevel(q.id),q.talk)
+  q.beacon.opacity=Math.min(1,voice*1.8)
+  if(voice>.05&&distance<20)lines.push('VOICE  ·  P'+(q.id+1)+'  ·  '+distance.toFixed(1)+'m'+(occluded?'  (MUFFLED)':''))
+ }
+ return lines
+}
 torch.position.set(.12,-.18,-.65)
 torch.target.position.set(0,0,-6)
-scene.add(self,enemy,peer);peer.visible=enemy.visible=false
+scene.add(self,enemy);enemy.visible=false
 security.layers.enable(2)
 enemy.scale.set(.82,1.23,.8)
-enemy.traverse(o=>{if(o.isMesh)o.material=new T.MeshBasicMaterial({color:0x080507})})
+enemy.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.material=new T.MeshBasicMaterial({color:0x080507})})
 const feed=new T.WebGLRenderTarget(640,400)
 const double=suit()
 scene.add(double);double.visible=false
@@ -77,11 +114,8 @@ const comms=document.createElement('div')
 comms.id='comms';comms.style.cssText='position:fixed;top:4%;left:3%;font:12px monospace;letter-spacing:1.5px;text-shadow:0 1px 4px black;pointer-events:none;white-space:pre-line'
 document.body.append(comms)
 const progress=new Set(),memory={},inventory=['Badge 1','Battery','Battery'],states=['WHITE','YELLOW','ORANGE','RED','BLACK']
-let level,n,clock=0,alert=0,stress=0,battery=100,power=1,eye=0,flash=false,notice='',until=0,phase=0,lean=0,lastPeer=-10,peerFloor,pack=false,selected=0,watch=0,looked=false,hidden='',danger=0,noise=0,ended='',barricade,vent=false
+let level,n,clock=0,alert=0,stress=0,battery=100,power=1,eye=0,flash=false,notice='',until=0,phase=0,lean=0,pack=false,selected=0,watch=0,looked=false,hidden='',danger=0,noise=0,ended='',barricade,vent=false
 export const game={locked:false,stage:0,weight:0}
-export function spectatorFloor(){
- return downId?n:ended.startsWith('SIGNAL')&&net.online&&performance.now()-lastPeer<1500?peerFloor:n
-}
 export function startShift(data){
  if(data){
  Object.assign(run,{role:data.role,missing:data.missing,tokens:data.tokens,seed:data.seed})
@@ -107,17 +141,24 @@ const mimic=suit();scene.add(mimic);mimic.visible=false
 const shiftOffset=Math.random()*27
 function tell(t){notice=t;until=clock+1.65}
 function mark(k){progress.add(k)}
+net.onLeave(id=>{
+ const q=peers.get(id)
+ if(q){q.ready=false;q.down=0;q.talk=0;q.body.visible=false}
+})
 net.listen(d=>{
- partnerDown=Number.isSafeInteger(d.down)&&d.down>0?d.down:0
- if(downId&&d.aid===downId&&d.n===n&&peerGoal.distanceTo(self.position)<2.5){
+ const q=teammate(d.id)
+ q.down=Number.isSafeInteger(d.down)&&d.down>0?d.down:0
+ q.last=performance.now();q.floor=d.n
+ q.goal.fromArray(d.p);q.yaw=d.y;q.talk=d.talk??0
+ q.motion={phase:d.phase,speed:d.speed,low:d.low,side:d.side,forward:d.forward}
+ if(!q.ready){q.body.position.copy(q.goal);q.body.rotation.y=q.yaw;q.ready=true}
+ if(downId&&d.aid===downId&&d.n===n&&q.goal.distanceTo(self.position)<2.5){
  downId=0;ended='';danger=0;enemy.visible=false;alert=0;noise=0;game.locked=false
  ui.style.zIndex='';arms.visible(true);cam.rotation.set(0,facing,0);sound(380,.38)
  }
- lastPeer=performance.now();peerFloor=d.n
- peerGoal.fromArray(d.p);peerYaw=d.y;peerTalk=d.talk??0
- peerMotion={phase:d.phase,speed:d.speed,low:d.low,side:d.side,forward:d.forward}
- if(!peerReady){peer.position.copy(peerGoal);peer.rotation.y=peerYaw;peerReady=true}
  for(const k of d.flags)progress.add(k)
+ // The hour changes the layout, so everyone must cross it together.
+ if(d.missing===true&&!run.missing)clock=Math.max(clock,60)
 })
 const supplies=new Map(),drops=[],panels=[]
 let animateChamber,finishedAt=0
@@ -159,11 +200,12 @@ export function setup(l,index,R){
  physics=R
  level=l;n=index;hidden='';watch=0;vent=false;screen.visible=false;danger=0;enemy.visible=false
  archive=driving=mimic.visible=false;decoy=null
- l.items.push({p:aidPoint,label:'Revive',radius:.52,disabled:()=>!partnerDown||!peer.visible||rescued===partnerDown,
- action:()=>{rescued=partnerDown;sound(650,.32)}})
+ for(const [id,p] of aidPoints.entries())l.items.push({p,label:'Revive',radius:.52,
+ disabled:()=>{const q=peers.get(id);return !q?.down||!q.body.visible||rescued===q.down},
+ action:()=>{rescued=peers.get(id).down;sound(650,.32)}})
  clip=traces(n,l,pickup,progress)
  if(n===1)annex(l,R,progress,add,tell,finish,noiseAt,()=>{watch=clock;driving=true;screen.visible=true})
- if(peerFloor!==index){peerReady=false;peerTalk=0}
+ for(const q of peers.values())if(q.floor!==index){q.ready=false;q.talk=0}
  mirror.visible=fringe.visible=false;glance=0
  prop(-4.1,1.49,-35.77,2.51,2.6,.16,steel)
  prop(-4.1,2.85,-35.68,2.3,.11,.18,amber)
@@ -231,7 +273,7 @@ export function setup(l,index,R){
  for(const s of [-1,1])for(const z of [-6,6]){
  const id='locker'+s+z
  const locker=new T.Group();l.root.add(locker)
- locker.position.set(s*(n===1||n===2?7.24:8.28),0,z)
+ locker.position.set(s*12.7,0,z)
  locker.rotation.y=-s*Math.PI/2
  const part=(parent,x,y,z,w,h,d,m)=>{
  const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);o.position.set(x,y,z);parent.add(o)}
@@ -248,7 +290,7 @@ export function setup(l,index,R){
  if(item.open)hide(id)
  else{item.open=true;item.label='Hide';sound(103,.46)}
  }}
- item.hinge=hinge;item.id=id;lockers.push(item);l.items.push(item)
+ fuse(locker);item.hinge=hinge;item.id=id;lockers.push(item);l.items.push(item)
  if(![2,3,4,6].includes(n))use(s*5.9,.55,z+3,'Hide under desk',()=>hide('desk'+s+z))
  }
  const crate=cabinet(l.root,1.02,-4.32)
@@ -329,18 +371,18 @@ export function update(dt,keys,travel,low,gait){
  if(vent&&cam.position.z*vent< -3.72){mark('drain');vent=false;sound(240,.46)}
  }
  if(downId&&net.online&&clock%.1<dt)net.send({n,p:self.position.toArray(),y:facing,phase:0,speed:0,low:1,side:0,forward:0,flags:[],down:downId})
- if(ended&&ended.startsWith('SIGNAL')&&net.online&&peerFloor===n&&performance.now()-lastPeer<1200){
- peer.position.lerp(peerGoal,1-Math.exp(-14*dt))
- const dy=peerYaw-peer.rotation.y;peer.rotation.y+=Math.atan2(Math.sin(dy),Math.cos(dy))*(1-Math.exp(-14*dt))
+ const watched=downId&&[...peers.values()].find(q=>here(q)&&!q.down)
+ if(watched){
+ movePeers(dt)
  arms.visible(false);inspect(null,0)
  ui.style.background='transparent';bag.hidden=true;self.visible=false;screen.visible=false
- cam.position.copy(peer.position);cam.position.y=1.64;cam.rotation.set(0,peer.rotation.y,0)
- cam.getWorldDirection(listenerFwd);listenerUp.copy(upAxis).applyQuaternion(cam.quaternion)
- net.spatial(cam.position,listenerFwd,listenerUp,{x:peer.position.x,y:1.54,z:peer.position.z},true,false)
- peer.visible=false;comms.textContent='';msg.textContent='Spectating   /   Enter to restart';return
+ cam.position.copy(watched.body.position);cam.position.y=1.64;cam.rotation.set(0,watched.body.rotation.y,0)
+ hearPeers()
+ watched.body.visible=false;comms.textContent='';msg.textContent='Spectating P'+(watched.id+1)+'   /   Enter to restart';return
  }
  if(ended){
- net.spatial(cam.position,listenerFwd,upAxis,cam.position,false,false);comms.textContent=''
+ for(const id of peers.keys())net.voice(id)
+ comms.textContent=''
  ui.style.background='radial-gradient(ellipse at top,#192326,#030508 75%)';ui.style.zIndex='3'
  bag.hidden=true;status.textContent='SITE 08   /   INCIDENT REPORT'
  msg.style.cssText='position:absolute;top:37%;width:100%;text-align:center;font-size:clamp(14px,2vw,28px);line-height:2'
@@ -396,7 +438,7 @@ export function update(dt,keys,travel,low,gait){
  const diff=goal.sub(pos);diff.y=0
  const compromised=run.missing&&hidden&&Object.keys(memory).indexOf(hidden)===variant(n)%2
  const safe=hidden&&!compromised&&memory[hidden]<(run.missing?2:3)
- enemy.visible=!safe
+ enemy.visible=!safe;stir()
  if(!safe){
  enemy.rotation.y=Math.atan2(-diff.x,-diff.z)
  const rayOrigin={x:pos.x,y:1.2,z:pos.z}
@@ -469,40 +511,21 @@ export function update(dt,keys,travel,low,gait){
  inspect(pack?inventory[selected]:null,dt)
  const talkLevel=net.micLevel()
  if(net.talking&&talkLevel>.14)noiseAt(dt*talkLevel*.45)
- if(clock%.1<dt)net.send({n,p:self.position.toArray(),y:facing,phase,speed,low,side,forward,talk:net.talking?Number(talkLevel.toFixed(2)):0,flags:[...progress],aid:rescued})
- if(peerReady){
-  peer.position.lerp(peerGoal,1-Math.exp(-14*dt))
-  const dy=peerYaw-peer.rotation.y;peer.rotation.y+=Math.atan2(Math.sin(dy),Math.cos(dy))*(1-Math.exp(-14*dt))
-  peer.walk(peerMotion.phase,peerMotion.speed,peerMotion.low,peerMotion.side,peerMotion.forward)
- }
- peer.visible=net.online&&peerFloor===n&&performance.now()-lastPeer<1200
- aidPoint.copy(peer.position);aidPoint.y=.83
+ if(clock%.1<dt)net.send({n,p:self.position.toArray(),y:facing,phase,speed,low,side,forward,talk:net.talking?Number(talkLevel.toFixed(2)):0,flags:[...progress],aid:rescued,missing:run.missing})
+ movePeers(dt)
  mimic.visible=false
  const falseTime=(clock+shiftOffset)%47
- if(peer.visible&&run.missing&&!partnerDown&&falseTime<3&&peer.position.distanceTo(self.position)>3){
- peer.visible=false
- mimic.visible=true;mimic.position.copy(peer.position);mimic.rotation.y=peer.rotation.y+Math.PI
+ const copied=run.missing&&falseTime<3&&[...peers.values()].find(q=>q.body.visible&&!q.down&&q.body.position.distanceTo(self.position)>3)
+ if(copied){
+ copied.body.visible=false
+ mimic.visible=true;mimic.position.copy(copied.body.position);mimic.rotation.y=copied.body.rotation.y+Math.PI
  mimic.walk(phase,.14,0,0,0)
  if(falseTime<dt)tell(transmit(n,false,'I am at the lift. Do not follow the other one.'))
  }
- const peerHead={x:peer.position.x,y:1.54,z:peer.position.z}
- let occluded=false,peerDist=100
- if(peer.visible){
-  peerDir.set(peerHead.x-cam.position.x,peerHead.y-cam.position.y,peerHead.z-cam.position.z)
-  peerDist=peerDir.length()
-  if(peerDist>.35){
-   const hit=level.world.castRay(new physics.Ray(cam.position,peerDir.clone().divideScalar(peerDist)),peerDist-.2,true,physics.QueryFilterFlags.ONLY_FIXED)
-   if(hit)occluded=true
-  }
- }
- cam.getWorldDirection(listenerFwd);listenerUp.copy(upAxis).applyQuaternion(cam.quaternion)
- net.spatial(cam.position,listenerFwd,listenerUp,peerHead,peer.visible,occluded)
- const voiceIn=Math.max(net.remoteLevel(),peerTalk)
- peerBeaconMat.opacity=peer.visible?Math.min(1,voiceIn*1.8):0
+ const voiceLines=hearPeers()
  if(net.online){
-  const micLine=net.hasMic?(net.talking?'MIC LIVE'+(talkLevel>.12?'  ●':''):(net.openMic?'MIC MUTED  [Y]':'PTT READY  [HOLD Y]')):'MIC OFF  [CO-OP]'
-  const peerLine=peer.visible&&voiceIn>.05&&peerDist<20?'VOICE  ·  '+peerDist.toFixed(1)+'m'+(occluded?'  (MUFFLED)':''):''
-  comms.textContent=peerLine?micLine+'\n'+peerLine:micLine
+  const micLine=net.hasMic?(net.talking?'MIC LIVE'+(talkLevel>.12?'  ●':''):(net.openMic?'MIC MUTED  [Y]':'PTT READY  [HOLD Y]')):'MIC OFF  [INVITE PLAYERS]'
+  comms.textContent=[micLine,...voiceLines].join('\n')
  }else comms.textContent=''
  game.locked=drawMap(n,level,cam,progress,states[stage],clearance())||!!(hidden||pack||watch)
  bag.hidden=!pack
@@ -534,7 +557,8 @@ export function update(dt,keys,travel,low,gait){
  }
  if(driving){level.drive(dt,keys,security);self.visible=true;enemy.visible=false}
  if(archive){
- self.visible=enemy.visible=peer.visible=false;double.visible=true
+ self.visible=enemy.visible=false;for(const q of peers.values())q.body.visible=false
+ double.visible=true
  playback(clip,clock-watch,double,security,level.doors)
  }
  // A dropped CCTV frame leaves movement and controls running.
@@ -554,12 +578,12 @@ export function lighting(){
  for(const l of level.lights){
  l.base??=l.power
  l.power=l.base*(l.p.x>30?.61:game.stage===4?0:game.stage>=2&&l.p.z>cam.position.z+1?.05:game.stage===3?.42:1)*(l.room===undefined?outage(l.p.z):1)
- if(l.room===undefined)level.strips.get(l.p.z)?.color.setHex(game.stage===3||n===3?0xff2020:0xdfffff).multiplyScalar(l.power/l.base)
+ if(l.room===undefined)level.strips.get(l.p.z)?.color.setHex(game.stage===3?0xff2020:0xdfffff).multiplyScalar(l.power/l.base)
  if(game.stage===3)l.color=0xff2820;else if(l.color===0xff2820)l.color=0xfff5f2
  }
- scene.environmentIntensity=night?.52:game.stage===4?.012:.22*Math.max(.24,outage(cam.position.z))
+ scene.environmentIntensity=night?.7:game.stage===4?.012:.2*Math.max(.24,outage(cam.position.z))
  if(scene.fog){
-  scene.fog.color.setHex(night?0x111a14:game.stage===3?0x260909:n===3?0x240b0b:n===6&&cam.position.z<-36?0x38424b:n===4?0x121b1d:0x1b191c)
-  scene.fog.density=game.stage===4?.042:n===6&&cam.position.z<-36?.02:night?.018:.028
+  scene.fog.color.setHex(night?0x111a14:game.stage===3?0x260909:n===6&&cam.position.z<-36?0x38424b:0x20262a)
+  scene.fog.density=game.stage===4?.042:n===6&&cam.position.z<-36?.02:.014
  }
 }

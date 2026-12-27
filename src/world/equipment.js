@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {steel,dark,amber,lamp,sign,red,glass,white,armor} from '../engine/materials.js'
+import {fuse} from '../engine/fuse.js'
 import {sound,rustle} from '../engine/audio.js'
 
 function group(parent,x,y,z){
@@ -33,7 +34,7 @@ export function supply(parent,item,x,y,z){
  box(g,-.058,.01,s*.008,.037,.022,.004,steel)
  }
  }
- return g
+ return fuse(g)
 }
 export function station(parent,x,z,text){
  const g=group(parent,x,1.36,z-.055)
@@ -49,8 +50,9 @@ export function station(parent,x,z,text){
  for(let j=0;j<2;j++)drum(g,s*.337,j?.302:-.302,.121,.013,.018,steel).rotation.x=Math.PI/2
  }
  box(lever,0,0,.115,.209,.056,.047,amber,.012)
- const indicator=box(g,.171,.032,.136,.236,.029,.02,red)
+ const indicator=box(g,.171,.032,.136,.236,.029,.02,red);indicator.userData.keep=true
  for(let i=0;i<9;i++)box(g,.077+i%3*.092,-.049-Math.floor(i/3)*.073,.139,.071,.052,.035,steel,.008)
+ fuse(g)
  return {p:new T.Vector3(x,1.36,z-.22),activate(){
  sound(95,.22);indicator.material=lamp;lever.rotation.x=-.63
  },update(dt){lever.rotation.x=T.MathUtils.damp(lever.rotation.x,.58,4,dt)}}
@@ -65,7 +67,7 @@ export function cabinet(parent,x,z){
  box(g,0,.34-j*.204,s*.372,.24,.024,.034,steel)
  }
  }
- return g
+ return fuse(g)
 }
 const records=[
  ['PENDULUM','A clock from reception. It loses one minute every time the lift arrives.'],

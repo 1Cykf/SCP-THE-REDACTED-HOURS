@@ -1,8 +1,10 @@
 import {chromium} from 'playwright'
+import {fakePointer} from './pointer.mjs'
 const browser=await chromium.launch({channel:'chrome'})
 try{
  const page=await browser.newPage({viewport:{width:960,height:540}})
  page.on('pageerror',e=>console.error(e.message))
+ await fakePointer(page)
  await page.goto('http://localhost:5173')
  await page.waitForSelector('#actions button')
  await page.selectOption('#quality','Medium',{force:true})
