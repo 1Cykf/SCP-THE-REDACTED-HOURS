@@ -323,7 +323,6 @@ export function suit(firstPerson=false){
  const root=new T.Group(),legs=[],torso=new T.Group()
  root.add(torso)
  // Keep pelvis (torso.children[0]) as a Mesh on Layer 0 so 1st-person look-down never shows gaps
- // AND survival.js's enemy.children[0].children[0].material reference keeps working.
  form(torso,[[0,-.085,0,.158],[0,-.032,0,.162],[0,.025,0,.154]],fabric,.58,.02)
 
  const upperTorso=new T.Group();torso.add(upperTorso)

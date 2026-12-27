@@ -2,6 +2,7 @@ import * as T from 'three'
 import R from '@dimforge/rapier3d-compat'
 import {build,names,SPAN} from './world/world.js'
 import {loadPlayer} from './game/player.js'
+import {loadOldMan} from './game/oldman.js'
 import {loadModels} from './world/models.js'
 import {cam,scene,torch,r,draw,adapt,stir} from './engine/render.js'
 import {audio,sound,footstep} from './engine/audio.js'
@@ -221,7 +222,7 @@ function frame(time){
 }
 async function init(){
  // A missing model should cost the player some props, not the whole game.
- await Promise.all([R.init(),loadModels().catch(e=>console.error('Furniture models',e)),loadPlayer()])
+ await Promise.all([R.init(),loadModels().catch(e=>console.error('Furniture models',e)),loadPlayer(),loadOldMan()])
  load(1);pause();requestAnimationFrame(frame)
 }
 init().catch(e=>{actions.textContent=e.message;console.error(e)})

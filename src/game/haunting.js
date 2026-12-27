@@ -1,33 +1,11 @@
 import * as T from 'three'
 import {rustle,sound} from '../engine/audio.js'
 import {scene,cam} from '../engine/render.js'
+import {oldMan} from './oldman.js'
 
 // The figure is visible to the player and security cameras, but casts no light.
-const figure=new T.Group(),head=new T.Group()
-scene.add(figure);figure.add(head);figure.visible=false
-const shadow=new T.MeshStandardMaterial({color:0x050406,roughness:.36,metalness:.14})
-const ash=new T.MeshStandardMaterial({color:0x6d665b,roughness:.88,emissive:0x1b1614})
-const pin=new T.MeshBasicMaterial({color:0xffe2bd})
-function oval(parent,x,y,z,w,h,d,m){
- const o=new T.Mesh(new T.SphereGeometry(1,24,18),m)
- o.position.set(x,y,z);o.scale.set(w,h,d);parent.add(o);return o
-}
-function limb(points,r){
- const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)))
- figure.add(new T.Mesh(new T.TubeGeometry(path,16,r,9,false),shadow))
-}
-oval(figure,0,1.47,0,.204,.59,.133,shadow)
-oval(figure,0,1.89,0,.335,.16,.14,shadow)
-head.position.set(.08,2.15,.097)
-oval(head,0,0,0,.123,.195,.115,ash)
-oval(head,0,-.088,.092,.039,.075,.029,shadow)
-for(const s of [-1,1]){
- oval(head,.053*s,.033,.102,.043,.036,.02,shadow)
- oval(head,.05*s,.033,.124,.006,.006,.003,pin)
- limb([[s*.11,1.21,0],[s*.16,.6,s*.12],[s*.13,.025,-s*.13]],.079)
- limb([[s*.23,1.91,0],[s*.37,1.33,-.12],[s*.29,.73,.12]],.055)
- for(let i=0;i<4;i++)limb([[s*.29,.76,.12],[s*(.23+i*.036),.59,.16],[s*(.24+i*.032),.4+i*.022,.215]],.011)
-}
+const figure=oldMan()
+scene.add(figure);figure.visible=false
 let age=0,next=6,active=false,unseen=0,wasClosed=false,echo=0,walking=false,cut=0,retreat=0
 const forward=new T.Vector3(),delta=new T.Vector3()
 export function leaveFloor(first){
@@ -60,12 +38,12 @@ export function haunt(dt,speed,closed,hidden,chasing){
  const row=Math.floor(cut)
  cut=Math.min(5,cut+dt*1.24)
  if(row!==Math.floor(cut)){rustle(1620,.18,.3,.13);sound(88,.16,.038)}
+ if(cut>.65&&!figure.visible)figure.rise()
  figure.visible=cut>.65
+ if(figure.visible)figure.update(dt)
  delta.subVectors(figure.position,cam.position);delta.y=0
  const dist=delta.length()
- figure.rotation.y=Math.atan2(-delta.x,-delta.z)
- head.rotation.z=.54+.09*Math.sin(age*1.3)
- head.rotation.x=.12+Math.min(.56,.56/dist)
+ figure.rotation.y=Math.atan2(delta.x,delta.z)
  cam.getWorldDirection(forward)
  const seen=forward.dot(delta.normalize())>.7
  unseen=seen?0:unseen+dt

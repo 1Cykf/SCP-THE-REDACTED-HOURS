@@ -3,7 +3,8 @@ import {record,lost,traces,playback} from './residue.js'
 import {annex} from '../world/sector-h.js'
 let clip=[],archive=false,night=false,decoy=null
 let downId=0,rescued=0
-import {hands,suit} from './avatar.js'
+import {hands} from './avatar.js'
+import {oldMan} from './oldman.js'
 import {player} from './player.js'
 import {mapKey,drawMap,closeMap} from '../ui/map.js'
 import {haunt,leaveFloor,outage} from './haunting.js'
@@ -16,7 +17,7 @@ import {Reflector} from 'three/examples/jsm/objects/Reflector.js'
 import {canvas,sign,steel,amber,dark} from '../engine/materials.js'
 import {cam,scene,torch,r,stir} from '../engine/render.js'
 import {sound,rustle} from '../engine/audio.js'
-const arms=hands(cam),self=player(true),enemy=suit(),security=new T.PerspectiveCamera(76,1.6,.1,32)
+const arms=hands(cam),self=player(true),enemy=oldMan(),security=new T.PerspectiveCamera(76,1.6,.1,32)
 const peers=new Map(),aidPoints=Array.from({length:MAX_PLAYERS},()=>new T.Vector3())
 const peerDir=new T.Vector3(),listenerFwd=new T.Vector3(),listenerUp=new T.Vector3(),upAxis=new T.Vector3(0,1,0)
 function teammate(id){
@@ -62,8 +63,6 @@ torch.position.set(.12,-.18,-.65)
 torch.target.position.set(0,0,-6)
 scene.add(self,enemy);enemy.visible=false
 security.layers.enable(2)
-enemy.scale.set(.82,1.23,.8)
-enemy.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.material=new T.MeshBasicMaterial({color:0x080507})})
 const feed=new T.WebGLRenderTarget(640,400)
 const double=player()
 scene.add(double);double.visible=false
@@ -78,8 +77,7 @@ const shade=canvas(128,128,c=>{
 })
 const shadow=new T.Mesh(new T.PlaneGeometry(.98,1.73),new T.MeshBasicMaterial({transparent:true,map:shade,depthWrite:false}))
 shadow.rotation.order='YXZ';shadow.rotation.x=-Math.PI/2;scene.add(shadow)
-const fringe=suit();scene.add(fringe);fringe.visible=false
-fringe.traverse(o=>{if(o.isMesh)o.material=enemy.children[0].children[0].material})
+const fringe=oldMan();scene.add(fringe);fringe.visible=false
 const routes=new Map()
 let nextGlance=16,glance=0,glanceYaw=0
 const lockers=[],AJAR=.14
@@ -156,7 +154,7 @@ export function advanceHour(){
  if(!inventory.includes('Tape'))inventory.push('Tape')
  return true
 }
-let physics,driving=false
+let physics,driving=false,owed=0
 const mimic=player();scene.add(mimic);mimic.visible=false
 const shiftOffset=Math.random()*27
 function tell(t){notice=t;until=clock+1.65}
@@ -431,6 +429,7 @@ export function update(dt,keys,travel,low,gait){
  danger=1
  if(cam.position.z< -36)enemy.position.set(11.5,0,-37)
  else enemy.position.set(0,0,cam.position.z< -12?(cam.position.z< -24?-14:-34):cam.position.z>0?-8:8)
+ owed=0;enemy.rise();sound(41,1.6,.09);rustle(420,1.7,0,.1)
  }
  if(danger){
  const goal=cam.position.clone(),pos=enemy.position
@@ -468,7 +467,10 @@ export function update(dt,keys,travel,low,gait){
  const rayOrigin={x:pos.x,y:1.2,z:pos.z}
  const direction=diff.normalize()
  const barrier=level.world.castRay(new physics.Ray(rayOrigin,direction),.28,true,physics.QueryFilterFlags.ONLY_FIXED)
- if(!barrier)enemy.position.addScaledVector(direction,dt*(.62+stage*.22+.31*familiarity))
+ const stride=dt*(.62+stage*.22+.31*familiarity)
+ // Climbing out of the floor costs him ground, which he makes up with a surge.
+ if(enemy.rising())owed+=stride
+ else if(!barrier){const extra=Math.min(owed,stride*.6);owed-=extra;enemy.position.addScaledVector(direction,stride+extra)}
  else {
  for(const door of level.doors){
  if(!door.blocked&&door.leaves.some(l=>l.body.handle===barrier.collider.handle)){
@@ -482,6 +484,7 @@ export function update(dt,keys,travel,low,gait){
  if(distance<.93&&(distance<.01||!level.world.castRay(new physics.Ray(rayOrigin,sight.normalize()),distance,true,physics.QueryFilterFlags.ONLY_FIXED)))finish('SIGNAL LOST  /  You were found')
  }else if((danger+=dt)>5){danger=0;enemy.visible=false}
  }
+ if(enemy.visible||watch)enemy.update(dt)
  const haunted=haunt(dt,speed,eye>=10,hidden,danger)
  stress=T.MathUtils.clamp(stress+dt*(danger?.19:haunted?.069:stage*.015-.043),0,1)
  if(clock%2<dt&&stress>.3){sound(87,.47,.04*stress);rustle(620,.55,Math.sin(clock)*.2,.022*stress);noiseAt(.1)}
@@ -524,6 +527,7 @@ export function update(dt,keys,travel,low,gait){
  fringe.position.set(cam.position.x-1.86*Math.sin(a),0,cam.position.z-1.86*Math.cos(a))
  fringe.rotation.y=a+Math.PI
  }
+ if(glance>0)fringe.update(dt)
  glance-=dt;fringe.visible=glance>0&&Math.abs(glanceYaw-cam.rotation.y)<.13
  const checkTime=(!run.missing&&clock>56)||wake>0
  arms.visible(!watch&&!pack&&!hidden)
